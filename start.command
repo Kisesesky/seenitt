@@ -16,4 +16,11 @@ fi
 
 PORT=${PORT:-4317}
 (sleep 1.5 && open "http://127.0.0.1:$PORT") &
-node server.js
+# 서버가 "다시 켜기"로 꺼지면(종료 코드 75) 자동으로 다시 켠다. 그 밖의 이유로 꺼지면 멈춘다.
+while true; do
+  node server.js
+  code=$?
+  [ $code -eq 75 ] || break
+  echo "SeenIt을 다시 켜는 중…"
+  sleep 2
+done

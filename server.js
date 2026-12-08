@@ -1468,6 +1468,21 @@ function onListenError(port) {
 server.on('error', onListenError(PORT));
 externalServer.on('error', onListenError(EXT_PORT));
 
+// 다시 켜기 요청: data/restart-request 파일이 생기면 서버를 껐다가 start.command가 다시 켠다 (종료 코드 75).
+// AI가 답하는 중이면 끝날 때까지 기다린다 (최대 3분).
+const RESTART_FILE = path.join(__dirname, 'data', 'restart-request');
+let restartSince = 0;
+setInterval(() => {
+  if (!fs.existsSync(RESTART_FILE)) { restartSince = 0; return; }
+  if (!restartSince) { restartSince = Date.now(); console.log('다시 켜기 요청을 받았어요.'); }
+  const busy = Object.values(tasks).some(list => list.some(t => t.state === 'running'));
+  if (busy && Date.now() - restartSince < 180000) return;
+  try { fs.unlinkSync(RESTART_FILE); } catch (_) {}
+  console.log('서버를 다시 켜요…');
+  tunnel.stop();
+  process.exit(75);
+}, 2000).unref();
+
 // 처리 못 한 오류로 서버가 통째로 꺼지지 않게 기록만 남긴다.
 process.on('unhandledRejection', err => console.error('처리 못 한 오류:', err && err.message ? err.message : err));
 process.on('SIGINT', () => { tunnel.stop(); process.exit(0); });
