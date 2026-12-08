@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1d1b">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>SeenIt · 로그인</title>
+<style>
+  :root { --bg: #fff; --line: #e4e4e0; --text: #1d1d1b; --muted: #8a8a85; --error: #c2412d; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161615; --line: #2e2e2b; --text: #ecece8; --muted: #8f8f89; --error: #e07a66; } }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text); display: grid; place-items: center;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  }
+  form { display: grid; gap: 14px; width: min(300px, 86vw); text-align: center; }
+  h1 { font-size: 18px; margin: 0; }
+  p { margin: 0; color: var(--muted); font-size: 14px; }
+  input {
+    font: 600 24px/1 ui-monospace, Menlo, monospace; letter-spacing: 8px; text-align: center;
+    padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text);
+  }
+  button {
+    font: 600 16px/1 inherit; padding: 13px; border-radius: 10px; border: 1px solid var(--text);
+    background: var(--text); color: var(--bg);
+  }
+  .tag { margin: -10px 0 6px; color: var(--muted, #8b8d92); font-size: 14px; }
+  .err { color: var(--error); font-size: 14px; min-height: 21px; }
+</style>
+</head>
+<body>
+  <form id="f">
+    <h1>SeenIt</h1>
+    <p class="tag">Seen It! 다같이 확인해요!</p>
+    <p>맥 화면의 <b>휴대폰</b> 메뉴에 있는 6자리 PIN을 입력해 주세요.</p>
+    <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" autofocus>
+    <button>들어가기</button>
+    <div class="err" id="err"></div>
+  </form>
+<script>
+  document.getElementById('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pin = document.getElementById('pin').value.trim();
+    const res = await fetch('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) location.href = '/';
+    else document.getElementById('err').textContent = data.error || '로그인하지 못했어요.';
+  });
+</script>
+</body>
+</html>

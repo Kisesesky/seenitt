@@ -1,0 +1,17 @@
+# 대화 내용·초대 토큰·PIN·사진·백업 — 절대 올리지 않는다
+data/
+
+# 비밀값이나 기기별 설정이 들어갈 수 있는 파일
+.env
+.env.*
+*.pem
+*.key
+
+# 데스크톱 앱 빌드 결과·의존성
+desktop/node_modules/
+desktop/dist/
+desktop/project.json
+node_modules/
+
+# 맥 시스템 파일
+.DS_Store
