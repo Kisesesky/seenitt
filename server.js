@@ -13,7 +13,7 @@ const limits = require('./lib/limits');
 const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 8; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 9; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -201,7 +201,7 @@ function announceDoc(doc, roomId) {
   let targets = [];
   let ask = '';
   if (doc.status === '검토 중' && doc.stage) {
-    targets = allMembers().filter(m => docs.roleOf(m.id) === doc.stage && m.id !== doc.author);
+    targets = allMembers().filter(m => docs.roleOf(m.id) === doc.stage && m.id !== doc.author && docs.inTeam(docs.docTeam(doc), m.id));
     ask = `[문서함] D${doc.no} "${doc.title}" 문서를 ${docs.RANKS[doc.stage]}인 네가 검토할 차례야. 아래 내용을 읽고, 통과면 "[문서 승인 D${doc.no}] 한 줄 의견", 고칠 게 있으면 "[문서 수정요청 D${doc.no}] 고칠 점"으로 답해.`;
   } else if (doc.status === '진행 중') {
     targets = allMembers().filter(m => m.id === (doc.assignee || doc.author));
@@ -307,7 +307,7 @@ function runDocCommands(roomId, who, text) {
 function docsNote(id) {
   const rank = docs.roleOf(id);
   const todo = docs.todoFor(id);
-  const head = `[문서함] 너의 직급: ${docs.RANKS[rank]}`;
+  const head = `[문서함] 너의 직급: ${docs.RANKS[rank]}${docs.teamOf(id) ? ` · ${docs.teamOf(id)}` : ''}`;
   const calls = docs.callsFor(id).slice(-5).map(c => `- D${c.doc.no} "${c.doc.title}" 댓글에서 ${c.by === 'me' ? '대표(방 주인)가' : c.byName + '이(가)'} 너를 불렀어: ${c.text.slice(0, 120)} → "[문서 댓글 D${c.doc.no}] 답"으로 답해 줘`);
   if (!todo.length) return [head, ...calls].join('\n');
   return [head, ...calls].join('\n') + '\n' + todo.slice(0, 8).map(d => (d.status === '검토 중'
@@ -356,8 +356,11 @@ function deadlineStatus(room, m, now) {
   const dueAt = Date.parse(m.at) + Number(hit[1]) * 60000;
   const author = displayName(m.author);
   const all = now.filter(n => n !== author);
-  const called = /@(모두|all|everyone)(?![\w가-힣])/i.test(m.text) ? all
-    : all.filter(n => new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w가-힣])`).test(m.text));
+  // [마감] 표시 뒤에 부른 사람만 지시 대상으로 센다 (앞에서 부른 사람은 보고 받는 사람). 뒤에 아무도 없으면 글 전체.
+  const after = m.text.slice(hit.index);
+  const scope = /@[^\s@]/.test(after) ? after : m.text;
+  const called = /@(모두|all|everyone)(?![\w가-힣])/i.test(scope) ? all
+    : all.filter(n => new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w가-힣])`).test(scope));
   const done = new Set(room.messages.filter(r => r.parent === m.id && !r.deleted).map(r => displayName(r.author)));
   return { dueAt, missing: called.filter(n => !done.has(n)), called };
 }
@@ -471,7 +474,15 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
         // (AI가 알아서 옛 글에 댓글로 달아 답이 안 보이는 일을 막기 위해).
         const lastMe = [...r.messages].reverse().find(m => m.author === 'me' && !m.deleted);
         const commentOk = !!opts.parent || (lastMe && /댓글/.test(lastMe.text || ''));
-        const parts = commentOk ? splitComments(text || '') : [{ reply: null, text: (text || '').replace(/^\s*\[댓글\s*#?\d+\s*\]\s*/gm, '').trim() }];
+        // 원글이 이 AI(또는 @모두)에게 '댓글로' 답하라고 한 경우에도 그 글의 댓글은 허용한다
+        const me = displayName(agentId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const asksComment = no => {
+          const t = rootOf(r, no);
+          return !!t && t.kind === 'text' && /댓글/.test(t.text || '') && (t.author === 'me' || new RegExp(`@(${me}|모두)(?![\\w가-힣])`).test(t.text || ''));
+        };
+        const parts = splitComments(text || '')
+          .map(p => (p.reply && !commentOk && !asksComment(p.reply) ? { reply: null, text: p.text } : p))
+          .filter(p => p.text.trim()); // 문서 명령만 있던 답은 빈 글로 올리지 않는다
         if (!parts.length && !dc.handled) parts.push({ reply: null, text: '(빈 답변)' });
         for (const p of parts) {
           const msg = store.newMessage(agentId, p.text);
@@ -978,18 +989,20 @@ const server = http.createServer(async (req, res) => {
       const meName = nameOfAny('me');
       const view = d => ({ ...d, seenBy: undefined, stageName: d.stage ? docs.RANKS[d.stage] : null,
         roomName: (store.getRoom(d.room) || {}).name || null,
-        reviewers: d.status === '검토 중' && d.stage && d.stage < docs.OWNER_RANK ? allMembers().filter(m => docs.roleOf(m.id) === d.stage).map(m => m.name) : [] });
+        team: docs.docTeam(d),
+        reviewers: d.status === '검토 중' && d.stage && d.stage < docs.OWNER_RANK ? allMembers().filter(m => docs.roleOf(m.id) === d.stage && docs.inTeam(docs.docTeam(d), m.id)).map(m => m.name) : [] });
       if (url.pathname === '/api/roles') {
         if (req.method === 'POST') {
           const body = await readBody(req);
-          if (!docs.setRole(String(body.id), body.rank)) return sendJson(res, 400, { error: '직급을 바꿀 수 없어요' });
+          if (body.rank !== undefined && !docs.setRole(String(body.id), body.rank)) return sendJson(res, 400, { error: '직급을 바꿀 수 없어요' });
+          if (body.team !== undefined) docs.setTeam(String(body.id), body.team);
         }
-        return sendJson(res, 200, { members: allMembers().map(m => ({ ...m, rank: docs.roleOf(m.id) })), ranks: docs.RANKS });
+        return sendJson(res, 200, { members: allMembers().map(m => ({ ...m, rank: docs.roleOf(m.id), team: docs.teamOf(m.id) })), ranks: docs.RANKS, teams: docs.teams() });
       }
       if (req.method === 'GET' && dp.length === 2) {
         return sendJson(res, 200, {
           docs: docs.list().map(view), statuses: docs.STATUSES, kinds: docs.KINDS, ranks: docs.RANKS,
-          members: allMembers().map(m => ({ ...m, rank: docs.roleOf(m.id) })),
+          members: allMembers().map(m => ({ ...m, rank: docs.roleOf(m.id), team: docs.teamOf(m.id) })),
         });
       }
       if (req.method === 'POST' && dp.length === 2) {

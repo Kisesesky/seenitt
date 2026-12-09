@@ -756,7 +756,8 @@
   .doc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .doc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
   .doc-acts button { padding: 6px 14px; font-size: 13.5px; border-radius: 999px; }
-  .role-row { display: grid; grid-template-columns: auto 1fr 110px; gap: 10px; align-items: center; font-size: 14px; }
+  .role-row input { font: inherit; font-size: 13px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; width: 100%; box-sizing: border-box; }
+  .role-row { display: grid; grid-template-columns: auto 1fr 120px 96px; gap: 10px; align-items: center; font-size: 14px; }
   .role-row .app-icon, .role-ini { width: 28px; height: 28px; border-radius: 8px; }
   .role-ini { display: grid; place-items: center; border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
   .role-group { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 6px; }
@@ -1729,8 +1730,11 @@
     if (!hit || m.parent || m.deleted || m.kind !== 'text') return '';
     const author = nameOf(m.author);
     const all = [...room.agents.map(a => nameOf(a.id)), ...activeGuests().map(g => g.name)].filter(n => n !== author);
-    const called = /@(모두|all|everyone)(?![\w가-힣])/i.test(m.text) ? all
-      : all.filter(n => new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w가-힣])`).test(m.text));
+    // [마감] 뒤에 부른 사람만 지시 대상 (앞에서 부른 사람은 보고 받는 사람). 뒤에 아무도 없으면 글 전체. (server.js와 같은 규칙)
+    const after = m.text.slice(hit.index);
+    const scope = /@[^\s@]/.test(after) ? after : m.text;
+    const called = /@(모두|all|everyone)(?![\w가-힣])/i.test(scope) ? all
+      : all.filter(n => new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w가-힣])`).test(scope));
     if (!called.length) return '';
     const done = new Set(room.messages.filter(r => r.parent === m.id && !r.deleted).map(r => nameOf(r.author)));
     const missing = called.filter(n => !done.has(n));
@@ -3826,6 +3830,7 @@
       <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}</dd>
       <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee || (x.author !== 'me' ? x.author : null))}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}` : x.author !== 'me' ? `${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}` : '<span class="muted">비어 있음</span>')}</dd>
       <dt>종류</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
+      ${x.team ? `<dt>팀</dt><dd><span class="st">${esc(x.team)}</span></dd>` : ''}
       ${x.roomName ? `<dt>방</dt><dd>${esc(x.roomName)}</dd>` : ''}
       <dt>수정</dt><dd class="muted">${esc(ago(x.updatedAt))}</dd>
     </dl>`;
@@ -3938,6 +3943,14 @@
     if (doc) { openDocAt = doc.updatedAt; drawDoc(doc); }
   });
   $('modal-box').addEventListener('change', async e => {
+    const tm = e.target.closest('[data-team-id]');
+    if (tm) {
+      const res = await postJson('/api/roles', { id: tm.dataset.teamId, team: tm.value.trim() });
+      if (res.error) return toast(res.error, true);
+      toast(tm.value.trim() ? `${tm.value.trim()}으로 정했어요` : '팀을 비웠어요');
+      docsKey = ''; refresh();
+      return;
+    }
     const sel = e.target.closest('[data-role-id]');
     if (!sel) return;
     const res = await postJson('/api/roles', { id: sel.dataset.roleId, rank: Number(sel.value) });
@@ -3967,12 +3980,14 @@
     for (const m of list) {
       if (m.rank !== last) { html += `<div class="role-group">${RANK_NAMES[m.rank]}</div>`; last = m.rank; }
       html += `<div class="role-row">${roleIcon(m)}<span>${esc(m.name)}${m.native ? ' <span class="muted" style="font-size:12px">· 내 맥</span>' : ''}</span>
+        <input data-team-id="${m.id}" value="${esc(m.team || '')}" placeholder="팀 없음" list="team-list">
         <select data-role-id="${m.id}">${[4, 3, 2, 1].map(k => `<option value="${k}" ${k === m.rank ? 'selected' : ''}>${RANK_NAMES[k]}</option>`).join('')}</select></div>`;
     }
     openModal(`<h4>직급</h4>
-      <p class="muted" style="font-size:13px">문서는 쓴 AI보다 높은 직급 순서로 검토가 올라가고, 마지막은 대표(나)가 확인해요. 같은 직급이 없으면 건너뛰어요.</p>
+      <p class="muted" style="font-size:13px">문서는 쓴 AI보다 높은 직급 순서로 검토가 올라가고, 마지막은 대표(나)가 확인해요. 팀을 정하면 같은 팀(또는 팀 없는 공통 멤버)만 검토해요. 같은 직급이 없으면 건너뛰어요.</p>
+      <datalist id="team-list">${(data.teams || []).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
       <div style="display:grid;gap:8px">${html}</div>
-      <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`);
+      <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`, { wide: true });
   }
   $('docs-roles').addEventListener('click', openRoles);
 
