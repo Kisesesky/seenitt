@@ -1492,5 +1492,5 @@ header .faces { flex: none; }
 .col[data-st="기각"] .col-head i { background: var(--st-rejected); }
 .col[data-st="기각"] .card { opacity: .65; }
 .decide.rejected { background: var(--soft); }
-#reject-why { width: 100%; min-height: 96px; resize: vertical; overflow-y: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); font: inherit; font-size: var(--fs-sm); }
+.reason-text { width: 100%; min-height: 96px; resize: vertical; overflow-y: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); font: inherit; font-size: var(--fs-sm); }
 .danger-btn:disabled { opacity: .45; cursor: default; }

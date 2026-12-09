@@ -216,7 +216,7 @@ function drawDoc(x) {
     + (ed ? `<textarea class="pedit" id="df-body" placeholder="내용을 써요. # 제목, - 목록, **굵게**를 쓸 수 있어요.">${esc(x.body || '')}</textarea>` : `<div class="pbody">${mdHtml(x.body)}</div>`)
     + (ed ? '' : `<div class="psec">댓글 ${x.comments.length || ''}</div>
       ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b>${crownIf(c.who)}<small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${docInline(esc(c.text))}</div></div></div>`).join('')}
-      <div class="pfoot"><div class="dc-wrap"><textarea id="dc-text" placeholder="댓글이나 지시를 남겨요. @로 멤버를 부를 수 있어요. 수정 요청을 누르면 이 내용이 담당자에게 전달돼요."></textarea><div class="mention-pop" id="dc-pop" hidden></div></div>
+      <div class="pfoot"><div class="dc-wrap"><textarea id="dc-text" placeholder="댓글이나 지시를 남겨요. @로 멤버를 부를 수 있어요."></textarea><div class="mention-pop" id="dc-pop" hidden></div></div>
         <div class="row"><button type="button" class="primary" data-dact="comment">댓글 남기기</button></div></div>
       <div class="psec">기록</div>
       <ul class="phist">${x.history.slice().reverse().map(h => `<li>${whoIcon(h.who, h.whoName)}<span><b>${esc(h.whoName)}</b>${crownIf(h.who)} ${esc(h.action)}${h.note ? `<span class="hn">${esc(h.note)}</span>` : ''}</span><small>${esc(ago(h.at))}</small></li>`).join('')}</ul>`);
@@ -311,10 +311,7 @@ $('doc-page').addEventListener('click', async e => {
     if (doc) docEditing = false;
   }
   else if (act === 'approve') { doc = await docAct(no, 'approve', { note: note() }); if (doc) toast('승인했어요'); }
-  else if (act === 'changes') {
-    if (!note()) { $('dc-text').focus(); $('dc-text').scrollIntoView({ block: 'center' }); return toast('무엇을 고칠지 댓글 칸에 적고 다시 눌러 주세요', true); }
-    doc = await docAct(no, 'changes', { note: note() }); if (doc) toast('수정을 요청했어요');
-  }
+  else if (act === 'changes') { return changesModal(no); }
   else if (act === 'reject') { return rejectModal(no); }
   else if (act === 'reopen') { doc = await docAct(no, 'reopen', {}); if (doc) toast('다시 진행으로 돌렸어요'); }
   else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
@@ -609,22 +606,30 @@ function withdrawnModal() {
   }));
 }
 
-// 기각: 창에서 사유를 받는다 (댓글 칸과 섞이지 않게). 사유는 문서 댓글 '기각 사유: …'로 남는다
-function rejectModal(no) {
-  openModal(`<h4>D${no} 기각</h4>
-    <p class="muted" style="font-size:13px">기각하면 이 문서는 닫히고 다시 제출할 수 없어요. 나중에 [다시 진행]으로 되살릴 수 있어요.</p>
-    <textarea id="reject-why" rows="4" maxlength="500" placeholder="기각 사유 (꼭 적어 주세요)"></textarea>
-    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">취소</button><button type="button" class="danger-btn" id="reject-ok" disabled>기각하기</button></div>`);
-  const why = $('reject-why'), ok = $('reject-ok');
-  why.focus();
-  why.addEventListener('input', () => { ok.disabled = !why.value.trim(); });
-  why.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ok.disabled) ok.click(); });
+// 기각·수정 요청: 창에서 사유를 받는다 (댓글 칸과 섞이지 않게). 적은 내용은 문서 댓글로 남는다
+function reasonModal({ title, lead, placeholder, okLabel, okClass, act, done }) {
+  openModal(`<h4>${title}</h4>
+    <p class="muted" style="font-size:13px">${lead}</p>
+    <textarea id="reason-text" class="reason-text" rows="4" maxlength="1000" placeholder="${placeholder}"></textarea>
+    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">취소</button><button type="button" class="${okClass}" id="reason-ok" disabled>${okLabel}</button></div>`);
+  const box = $('reason-text'), ok = $('reason-ok');
+  box.focus();
+  box.addEventListener('input', () => { ok.disabled = !box.value.trim(); });
+  box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ok.disabled) ok.click(); });
   ok.addEventListener('click', async () => {
     ok.disabled = true;
-    const doc = await docAct(no, 'reject', { note: why.value.trim() });
+    const doc = await docAct(act.no, act.name, { note: box.value.trim() });
     if (!doc) { ok.disabled = false; return; }
     closeModal();
-    toast('기각했어요');
+    toast(done);
     openDocAt = doc.updatedAt; drawDoc(doc);
   });
+}
+function rejectModal(no) {
+  reasonModal({ title: `D${no} 기각`, lead: '기각하면 이 문서는 닫히고 다시 제출할 수 없어요. 나중에 [다시 진행]으로 되살릴 수 있어요.',
+    placeholder: '기각 사유 (꼭 적어 주세요)', okLabel: '기각하기', okClass: 'danger-btn', act: { no, name: 'reject' }, done: '기각했어요' });
+}
+function changesModal(no) {
+  reasonModal({ title: `D${no} 수정 요청`, lead: '문서가 담당자에게 돌아가고, 적은 내용이 담당자에게 전달돼요.',
+    placeholder: '무엇을 고쳐야 하는지 (꼭 적어 주세요)', okLabel: '수정 요청', okClass: 'primary', act: { no, name: 'changes' }, done: '수정을 요청했어요' });
 }
