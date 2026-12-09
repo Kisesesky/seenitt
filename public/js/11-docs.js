@@ -72,7 +72,8 @@ function renderDocs() {
         <span class="dm">${esc(x.authorName)}${crownIf(x.author)}</span><span class="dm">${esc(x.assigneeName || '')}${x.assigneeName ? crownIf(x.assignee) : ''}</span>
         <span class="dm">${esc(x.kind)}</span><span class="dm">${esc(ago(x.updatedAt))}</span></button>`).join('')
       + (shown.length ? '' : '<div class="dtable-empty">문서가 없어요. AI에게 "보고서로 써 줘"라고 하거나 새 문서를 만들어 보세요.</div>')
-      + '<button type="button" class="dtable-new" data-dnew>＋ 새 문서</button>';
+      + '<button type="button" class="dtable-new" data-dnew>＋ 새 문서</button>'
+      + ((docsData.withdrawn || []).length ? `<button type="button" class="dtable-new muted" data-withdrawn>회수된 문서 ${docsData.withdrawn.length}개</button>` : '');
   } else {
     $('board').innerHTML = d.statuses.map(st => {
       const items = shown.filter(x => x.status === st);
@@ -89,6 +90,7 @@ $('docs-filter').addEventListener('click', e => { const b = e.target.closest('[d
 $('docs-views').addEventListener('click', e => { const b = e.target.closest('[data-dv]'); if (b) { docsView = ui.docsView = b.dataset.dv; saveUi(); docsKey = ''; renderDocs(); } });
 $('docs-list').addEventListener('click', e => {
   if (e.target.closest('[data-dnew]')) return newDoc();
+  if (e.target.closest('[data-withdrawn]')) return withdrawnModal();
   const c = e.target.closest('[data-doc]'); if (c) openDoc(c.dataset.doc);
 });
 
@@ -540,3 +542,17 @@ $('font-size').addEventListener('click', e => {
 applyFontSize();
 applyTheme();
 syncFriendsToggle();
+
+// 회수된 문서: AI가 "[문서 회수 D번호]"로 내린 문서. 대표만 되살릴 수 있다
+function withdrawnModal() {
+  const list = docsData.withdrawn || [];
+  openModal(`<h4>회수된 문서</h4><p class="muted" style="font-size:13px">쓴 AI가 아무도 보기 전에 내린 문서예요. 되살리면 문서함에 다시 보여요.</p>
+    <div class="w-list">${list.map(d => `<div class="wd-row"><span><b>D${d.no} ${esc(d.title)}</b><small class="muted"> · ${esc(d.authorName)} · ${esc(ago(d.at))}</small></span><button type="button" class="ghost small round" data-restore="${d.no}">되살리기</button></div>`).join('') || '<div class="w-empty">없어요</div>'}</div>
+    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`);
+  $('modal-box').querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', async () => {
+    const res = await postJson(`/api/docs/${b.dataset.restore}/restore`, {});
+    if (res.error) return toast(res.error, true);
+    toast(`D${b.dataset.restore}을(를) 되살렸어요`);
+    closeModal(); docsData = null; openDocs();
+  }));
+}

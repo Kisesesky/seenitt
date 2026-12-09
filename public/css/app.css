@@ -1455,3 +1455,5 @@ header .faces { flex: none; }
 .role-row .char { width: 28px; height: 28px; flex: none; }
 .poll-who .char { width: 18px; height: 18px; }
 .char.me-av { font-size: var(--fs-xs); }
+.wd-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 0; font-size: var(--fs-sm); }
+.wd-row + .wd-row { border-top: 1px solid var(--line); }

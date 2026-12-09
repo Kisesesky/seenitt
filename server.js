@@ -13,7 +13,7 @@ const limits = require('./lib/limits');
 const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 12; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 13; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -291,7 +291,11 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
         const me = displayName(agentId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const asksComment = no => {
           const t = rootOf(r, no);
-          return !!t && t.kind === 'text' && /댓글/.test(t.text || '') && (t.author === 'me' || new RegExp(`@(${me}|모두)(?![\\w가-힣])`).test(t.text || ''));
+          if (!t || t.kind !== 'text') return false;
+          const callsMe = new RegExp(`@(${me}|모두)(?![\\w가-힣])`).test(t.text || '');
+          // 규칙 ①: 다른 AI의 지시·마감·질문 글에서 불렸으면 그 글의 댓글로 답한다
+          if (t.author !== 'me' && callsMe) return true;
+          return /댓글/.test(t.text || '') && (t.author === 'me' || callsMe);
         };
         const parts = splitComments(text || '')
           .map(p => (p.reply && !commentOk && !asksComment(p.reply) ? { reply: null, text: p.text } : p))
