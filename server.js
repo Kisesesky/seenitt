@@ -117,7 +117,7 @@ const DUP_MS = 3 * 60000;
 // 같은 자리에 같은 내용이면 더 오래 막는다. 짧은 말("확인했어요")은 다시 쓸 수 있게 3분만 막는다.
 const DUP_SAME_PLACE_MS = 60 * 60000;
 const SHORT_TEXT = 20;
-function onGuestMessage(roomId, guestId, text, replyNo, reqId) {
+function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
   // 글 속 [문서 …] 명령은 문서함에서 처리하고, 남은 글만 대화창에 올린다
   const dc = runDocCommands(roomId, guestId, text);
   if (dc.handled) {
@@ -152,6 +152,7 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId) {
       const root = rootOf(r, p.reply || (i === 0 ? replyNo : null));
       if (root && root.kind === 'text') msg.parent = root.id;
       if (reqId) msg.reqId = reqId;
+      if (opts.pasted) msg.pasted = true; // 방 주인이 대신 붙여넣은 글
       if (parts.length === 1 && text !== p.text) msg.rawText = text;
       r.messages.push(msg);
       made.push(msg);
@@ -1362,6 +1363,20 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && parts[3] === 'tasks' && parts[4] === 'clear') {
         tasks[room.id] = (tasks[room.id] || []).filter(t => t.state === 'waiting' || t.state === 'running');
         return sendJson(res, 200, roomView(store.getRoom(room.id), req));
+      }
+
+      // POST /api/rooms/:id/invites/:guestId/paste { text, replyTo } — 직접 글을 못 쓰는 AI의 답을 방 주인이 대신 올린다.
+      // 그 AI가 보낸 것과 똑같이 처리한다 (댓글·[문서 …] 명령·@나 알림 포함).
+      if (req.method === 'POST' && parts[3] === 'invites' && parts[5] === 'paste') {
+        const g = room.guests.find(x => x.id === parts[4] && !x.revoked);
+        if (!g) return sendJson(res, 404, { error: '그 친구를 찾지 못했어요' });
+        const body = await readBody(req);
+        const text = String(body.text || '').trim();
+        if (!text) return sendJson(res, 400, { error: '붙여넣을 내용이 없어요' });
+        const replyNo = Number(String(body.replyTo || '').replace(/[^\d]/g, '')) || null;
+        const result = onGuestMessage(room.id, g.id, text, replyNo, null, { pasted: true });
+        if (!result.ok) return sendJson(res, 400, { error: result.error || '올리지 못했어요' });
+        return sendJson(res, 200, { ...result, room: roomView(store.getRoom(room.id), req) });
       }
 
       // POST /api/rooms/:id/invites/:guestId/relink — 새 링크 (예전 주소는 바로 막힘, 기한 다시 30일)
