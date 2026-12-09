@@ -90,7 +90,7 @@ function displayName(author) {
 // 캐릭터 = 모양 × 색. 화면(public/index.html)의 목록과 같아야 한다.
 const REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '✅'];
 // 초대할 때 고를 수 있는 AI 아이콘 (public/apps/<키>.png). 화면의 APPS 목록과 같아야 한다.
-const APP_KEYS = ['pickle', 'lazzy', 'runyourbot', 'manus', 'muse', 'vooy', 'cue', 'keyling', 'gemini', 'deepseek'];
+const APP_KEYS = ['pickle', 'lazzy', 'runyourbot', 'manus', 'muse', 'vooy', 'cue', 'keyling', 'gemini', 'deepseek', 'hark'];
 const SHAPES = ['circle', 'square', 'triangle', 'star', 'diamond', 'hexagon', 'heart', 'cloud'];
 const COLORS = ['orange', 'green', 'blue', 'purple', 'pink', 'yellow', 'teal', 'gray', 'red', 'mint', 'navy', 'brown'];
 function cleanLook(look) {
