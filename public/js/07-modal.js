@@ -10,10 +10,22 @@ function toast(text, bad) {
 }
 
 // ── 모달 ──
+// 창(모달): 제목 줄(제목 + 닫기)은 위에, 아래 버튼 줄은 바닥에 고정하고 가운데만 스크롤한다.
 function openModal(html, { wide = false } = {}) {
-  $('modal-box').classList.toggle('wide', wide);
-  $('modal-box').innerHTML = html;
+  const box = $('modal-box');
+  box.classList.toggle('wide', wide);
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  const title = [...tmp.children].find(el => el.tagName === 'H4');
+  const acts = [...tmp.children].filter(el => el.classList.contains('modal-actions')).pop();
+  box.innerHTML = '<div class="m-head"></div><div class="m-body"></div><div class="m-foot"></div>';
+  const head = box.querySelector('.m-head'), body = box.querySelector('.m-body'), foot = box.querySelector('.m-foot');
+  if (title) head.appendChild(title);
+  head.insertAdjacentHTML('beforeend', '<button type="button" class="modal-x" data-modal="cancel" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>');
+  while (tmp.firstChild) body.appendChild(tmp.firstChild);
+  if (acts) foot.appendChild(acts); else foot.remove();
   $('modal').hidden = false;
+  body.scrollTop = 0;
 }
 function closeModal() { $('modal').hidden = true; profileId = null; }
 $('modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });

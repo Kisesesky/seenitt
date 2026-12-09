@@ -54,7 +54,7 @@ function applyTheme() {
     const groups = [...new Set(THEMES.map(t => t.group))];
     box.innerHTML = groups.map(g => `<div class="theme-group">${g}</div><div class="theme-list">${THEMES.filter(t => t.group === g).map(t => `
       <button type="button" class="theme-item ${t.key === key ? 'on' : ''}" data-theme-key="${t.key}">
-        <span class="theme-sw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>
+        <span class="theme-prev" style="background:${t.sw[0]}"><i class="side" style="background:${t.sw[1]}"></i><i class="bub" style="background:${t.sw[2]};opacity:.25"></i><i class="bub two" style="background:${t.sw[1]}"></i><i class="dot" style="background:${t.sw[2]}"></i></span>
         <span>${t.name}${t.desc ? `<small>${t.desc}</small>` : ''}</span></button>`).join('')}</div>`).join('');
   }
 }
