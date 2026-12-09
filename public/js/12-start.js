@@ -73,3 +73,76 @@ if (location.hash === '#docs' || (!location.hash.replace('#', '') && ui.view ===
 checkAgents().then(refresh);
 setInterval(refresh, 1500);
 setInterval(checkAgents, 60000);
+
+// ── 2단계 뼈대: 왼쪽 '나를 부른 글', 헤더 ⋯ 메뉴, 띠 하나로, 보기 탭 위치 ──
+function syncCallsNav() {
+  const n = room && !homeOn && !docsOn ? unreadCalls().length : 0;
+  $('calls-row-n').textContent = n || '';
+  $('rail-calls-n').hidden = !n; $('rail-calls-n').textContent = n;
+  const on = !homeOn && !docsOn && typeof view !== 'undefined' && view === 'mentions';
+  $('calls-row').classList.toggle('active', on);
+  $('rail-calls').classList.toggle('on', on);
+  const inRoom = !homeOn && !docsOn;
+  document.querySelectorAll('#rooms .room.active, #rail-rooms .rail-btn.on').forEach(el => el.classList.toggle('dim', on && inRoom));
+}
+function goCalls() {
+  setRooms(false);
+  const id = ROOM || (roomsList[0] && roomsList[0].id);
+  if (!id) return;
+  if (homeOn || docsOn || id !== ROOM) switchRoom(id);
+  setView('mentions');
+  syncCallsNav();
+}
+$('calls-row').addEventListener('click', goCalls);
+$('rail-calls').addEventListener('click', goCalls);
+document.getElementById('view-tabs').addEventListener('click', () => setTimeout(syncCallsNav));
+
+// 헤더 ⋯ 메뉴: 고정·방 노트·설정 (원래 버튼을 대신 누른다)
+function syncHeadMenu() {
+  $('hm-pins').textContent = $('pins-count').textContent;
+  const work = !$('work-badge').hidden;
+  $('hm-work').textContent = work ? $('work-badge').textContent : '';
+  $('head-more-dot').hidden = !work;
+}
+$('head-more').addEventListener('click', e => {
+  e.stopPropagation();
+  syncHeadMenu();
+  $('head-menu').hidden = !$('head-menu').hidden;
+});
+$('head-menu').addEventListener('click', e => {
+  const b = e.target.closest('[data-hm]');
+  if (!b) return;
+  $('head-menu').hidden = true;
+  $(b.dataset.hm).click();
+});
+document.addEventListener('click', e => { if (!e.target.closest('#head-menu, #head-more')) $('head-menu').hidden = true; });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') $('head-menu').hidden = true; });
+new MutationObserver(syncHeadMenu).observe($('work-badge'), { attributes: true, childList: true, characterData: true, subtree: true });
+
+// 위쪽 띠(연결 끊김·고정·호출·안 읽은 글·토론): 하나만 보이고, 여럿이면 "알림 N"으로 접는다
+let bannersOpen = false;
+function syncBanners() {
+  const bars = [...$('banners').children].filter(el => el.id !== 'banner-chip' && !el.hidden);
+  const many = bars.length > 1;
+  $('banners').classList.toggle('folded', many && !bannersOpen);
+  bars.forEach((el, i) => el.classList.toggle('first', i === 0));
+  const chip = $('banner-chip');
+  if (chip.hidden !== !many) chip.hidden = !many; // 같은 값을 다시 넣으면 감시가 또 불려서 멈춤
+  const label = bannersOpen ? '접기' : `알림 ${bars.length}`;
+  if (chip.textContent !== label) chip.textContent = label;
+}
+$('banner-chip').addEventListener('click', () => { bannersOpen = !bannersOpen; syncBanners(); });
+new MutationObserver(list => { if (list.some(r => r.target.id !== 'banner-chip')) syncBanners(); })
+  .observe($('banners'), { attributes: true, attributeFilter: ['hidden'], subtree: true });
+syncBanners();
+
+// 보기 탭: 넓은 화면은 헤더 안 세그먼트, 휴대폰은 맨 아래 탭
+const tabsHome = document.createComment('view-tabs');
+$('view-tabs').before(tabsHome);
+function placeTabs() {
+  const tabs = $('view-tabs');
+  if (isMobile()) { if (tabs.parentNode !== tabsHome.parentNode) tabsHome.after(tabs); }
+  else if (tabs.parentNode.tagName !== 'HEADER') $('head-more').before(tabs);
+}
+placeTabs();
+window.addEventListener('resize', placeTabs);

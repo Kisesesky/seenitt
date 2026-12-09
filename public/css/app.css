@@ -1241,3 +1241,79 @@ select, #form, #thread-form, .note-form input, .note-form select, #modal-box inp
 .poll-who b { margin-left: var(--sp-1); color: var(--muted); font-weight: 600; }
 .poll-foot { font-size: var(--fs-xs); }
 @media (prefers-reduced-motion: reduce) { .poll-bar { transition: none; } }
+
+/* ── 디자인개선 2단계: 뼈대 ── */
+/* 2-1 왼쪽: 1단 사이드바 (232px). 아이콘 줄은 중간 폭 화면에서만 */
+.rail { display: none; }
+.rooms-side { width: 232px; }
+.brand { padding: var(--sp-4) var(--sp-4) var(--sp-3); }
+.side-nav { display: grid; gap: 2px; padding: 0 var(--sp-2) var(--sp-2); }
+.nav-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--r-md);
+  background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer;
+}
+.nav-row i { display: grid; place-items: center; width: 20px; height: 20px; color: var(--muted); flex: none; }
+.nav-row i svg { width: 18px; height: 18px; }
+.nav-row span { flex: 1; min-width: 0; }
+.nav-row:hover { background: var(--soft); }
+.nav-row.active, .nav-row.active:hover { background: var(--bg); }
+.nav-row.active i { color: var(--accent-text); }
+.nav-n { font-size: var(--fs-xs); font-weight: 700; color: var(--accent-text); }
+.nav-n:empty { display: none; }
+.rooms-head { padding-top: var(--sp-2); }
+.room { padding: 7px 10px; }
+.room small { display: none; }
+.room.active.dim { background: none; }
+.side-foot { padding: var(--sp-2); margin-top: auto; }
+.side-foot .nav-row { color: var(--muted); font-weight: 500; }
+.rail-btn::before { display: none; }
+.rail-btn:hover, .rail-btn.on { background: var(--bg); color: var(--accent-text); }
+.rail-btn.home:hover, .rail-btn.home.on { color: var(--accent-text); }
+.rail-btn.dim { background: var(--bg); color: var(--text); }
+@media (min-width: 761px) and (max-width: 1100px) {
+  .left { display: flex; }
+  .rail { display: flex; width: 64px; background: var(--panel); }
+  .rooms-side { display: none; }
+  #rooms-toggle, #home-rooms-toggle, #docs-rooms-toggle { display: none !important; }
+}
+@media (max-width: 760px) {
+  body.rooms-open .left .rail { display: none; }
+  body.rooms-open .left .rooms-side { display: flex; width: min(280px, 86vw); }
+}
+/* 2-2 헤더: 방 이름 + 인원 + 보기 탭(세그먼트) + ⋯ 메뉴 */
+header { position: relative; }
+.head-hide { display: none !important; }
+#head-more { margin-left: auto; }
+#head-more svg { width: 20px; height: 20px; }
+#head-more .badge.dot { min-width: 8px; width: 8px; height: 8px; padding: 0; top: 4px; right: 4px; }
+#head-more .badge[hidden] { display: none; }
+.head-menu {
+  position: absolute; right: 52px; top: calc(100% - 4px); z-index: 30; min-width: 180px; padding: var(--sp-1);
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); display: grid;
+}
+.head-menu[hidden] { display: none; }
+.head-menu button { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 10px; border: 0; background: none; color: var(--text);
+  font: inherit; font-size: var(--fs-sm); text-align: left; border-radius: var(--r-sm); cursor: pointer; }
+.head-menu button:hover { background: var(--soft); }
+.head-menu b { color: var(--accent-text); font-size: var(--fs-xs); }
+header .view-tabs { padding: 3px; margin: 0 0 0 var(--sp-3); gap: 2px; background: var(--soft); border-radius: var(--r-full); flex: none; }
+header .view-tabs button { padding: 4px var(--sp-3); margin: 0; border: 0; border-radius: var(--r-full); font-size: var(--fs-xs); white-space: nowrap; }
+header .view-tabs button.on { background: var(--bg); color: var(--text); }
+header .view-tabs .vt-ic { display: none; }
+header .view-tabs span { margin-left: 2px; }
+@media (max-width: 1100px) { header .faces, header .faces + .count { display: none; } }
+/* 띠는 한 줄만: 여럿이면 "알림 N" 칩으로 접기 */
+.banners { position: relative; flex: none; }
+.banners.folded > :not(.first):not(.banner-chip) { display: none; }
+.banner-chip {
+  position: absolute; right: 52px; top: 50%; transform: translateY(-50%); z-index: 2; border: 0; border-radius: var(--r-full);
+  background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 700; padding: 3px 10px; cursor: pointer;
+}
+.banners:not(.folded) .banner-chip { top: auto; bottom: 6px; transform: none; background: var(--soft); color: var(--text); }
+.banner-chip[hidden] { display: none; }
+/* 2-3 오른쪽 친구 목록: 아바타 · 이름 · 상태 점만 */
+.friend-main > .char, .friend-main > .app-icon { width: 30px; height: 30px; }
+.friend { padding: 4px var(--sp-2); }
+.friend-name { font-size: var(--fs-sm); }
+.banners .offline-bar { position: static; transform: none; margin: 0; border-radius: 0; max-width: none; text-align: left; z-index: auto;
+  padding: var(--sp-2) 120px var(--sp-2) var(--sp-5); background: var(--soft); color: var(--error); font-weight: 600; }

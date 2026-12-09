@@ -15,6 +15,7 @@ function renderRooms(list) {
   $('home-row').classList.toggle('active', homeOn);
   $('rail-docs').classList.toggle('on', docsOn);
   $('docs-row').classList.toggle('active', docsOn);
+  syncCallsNav();
   const initials = name => [...name.replace(/\s+/g, '')].slice(0, 2).join('');
   $('rail-rooms').innerHTML = list.map(r => {
     const n = unreadIn(r);
@@ -149,6 +150,7 @@ function helpModal() {
   input.addEventListener('input', () => { $('faq').innerHTML = faqHtml(input.value); }); // 목록만 바꿔서 한글 입력이 끊기지 않게
 }
 $('rail-help').addEventListener('click', () => helpModal());
+$('side-help').addEventListener('click', () => helpModal());
 if (!ui.onboarded) setTimeout(startOnboarding, 600);
 
 // ── 홈 대시보드 ──

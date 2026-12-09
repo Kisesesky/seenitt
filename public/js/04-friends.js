@@ -21,10 +21,8 @@ function renderFriends(onMac) {
   $('native-list').hidden = closedGroups.has('native');
   $('native-list').innerHTML = room.agents.map(a => {
     const [st, label] = nativeState(a);
-    return `<div class="friend"><div class="friend-main" data-profile="${a.id}">${charEl(a.id, st)}
-      <div><div class="friend-name" style="--c:${colorOf(a.id)}">${appIcon(a.id)}${esc(a.name)}</div>
-      <div class="friend-sub">${rankTag(a.id)}${label}</div>
-      ${limitMini(a.id)}</div>
+    return `<div class="friend" title="${esc(a.name)} · ${esc(label)}"><div class="friend-main" data-profile="${a.id}">${charEl(a.id, st)}
+      <div><div class="friend-name" style="--c:${colorOf(a.id)}">${appIcon(a.id)}${esc(a.name)}</div></div>
       ${moreBtn(a.id)}</div></div>`;
   }).join('');
 
@@ -32,8 +30,8 @@ function renderFriends(onMac) {
   $('guest-list').hidden = closedGroups.has('guest');
   $('guest-list').innerHTML = guests.length ? guests.map(g => {
     const [st, label] = guestState(g);
-    return `<div class="friend"><div class="friend-main" data-profile="${g.id}">${charEl(g.id, st)}
-      <div><div class="friend-name" style="--c:${colorOf(g.id)}">${appIcon(g.id)}${esc(g.name)}</div><div class="friend-sub">${rankTag(g.id)}${label}</div></div>
+    return `<div class="friend" title="${esc(g.name)} · ${esc(label)}"><div class="friend-main" data-profile="${g.id}">${charEl(g.id, st)}
+      <div><div class="friend-name" style="--c:${colorOf(g.id)}">${appIcon(g.id)}${esc(g.name)}</div></div>
       ${moreBtn(g.id)}</div></div>`;
   }).join('') : `<div class="friend muted" style="font-size:13px">아직 없어요. 위의 <b>친구 초대</b>로 피클 같은 AI를 불러 보세요.</div>`;
 }
@@ -205,6 +203,7 @@ function unreadCalls() {
   return room.messages.filter(m => mentionsMe(m) && !seen.has(m.id) && Date.parse(m.at) > since);
 }
 function renderCalls() {
+  if (typeof syncCallsNav === 'function') syncCallsNav();
   const list = homeOn || docsOn ? [] : unreadCalls();
   $('calls-bar').hidden = !list.length;
   if (!list.length) return;

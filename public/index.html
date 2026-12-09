@@ -27,6 +27,7 @@
   <nav class="rail" aria-label="홈과 채팅방">
     <button type="button" class="rail-btn home" id="rail-home" data-tip="홈" aria-label="홈"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 14S7 6.5 14 6.5 25.5 14 25.5 14 21 21.5 14 21.5 2.5 14 2.5 14z"/><path d="M10.2 14.2l2.6 2.5 5-5.2"/></svg></button>
     <button type="button" class="rail-btn home" id="rail-docs" data-tip="문서함" aria-label="문서함"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg><span class="rdot" id="rail-docs-n" hidden></span></button>
+    <button type="button" class="rail-btn home" id="rail-calls" data-tip="나를 부른 글" aria-label="나를 부른 글"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.8a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg><span class="rdot" id="rail-calls-n" hidden></span></button>
     <div class="rail-sep"></div>
     <div id="rail-rooms"></div>
     <button type="button" class="rail-btn add" id="rail-add" data-tip="새 방 만들기" aria-label="새 방 만들기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -39,12 +40,16 @@
       <svg class="brand-mark" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 14S7 6.5 14 6.5 25.5 14 25.5 14 21 21.5 14 21.5 2.5 14 2.5 14z"/><path d="M10.2 14.2l2.6 2.5 5-5.2"/></svg>
       <div><h1>SeenIt</h1><p>Seen It! 다같이 확인해요!</p></div>
     </div>
+    <nav class="side-nav" aria-label="바로 가기">
+      <button type="button" class="nav-row" id="home-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg></i><span>홈</span></button>
+      <button type="button" class="nav-row" id="docs-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg></i><span>문서함</span><b class="nav-n" id="docs-row-sub"></b></button>
+      <button type="button" class="nav-row" id="calls-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.8a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg></i><span>나를 부른 글</span><b class="nav-n" id="calls-row-n"></b></button>
+    </nav>
     <div class="rooms-head"><span>채팅방</span>
       <button type="button" class="c-btn" id="room-add" title="새 방 만들기" aria-label="새 방 만들기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
-    <button type="button" class="room home-row" id="home-row"><span class="rname">홈</span><small>모든 방을 한눈에</small></button>
-    <button type="button" class="room home-row" id="docs-row"><span class="rname">문서함</span><small id="docs-row-sub">보고서 · 결재</small></button>
     <div id="rooms"></div>
+    <div class="side-foot"><button type="button" class="nav-row" id="side-help"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg></i><span>도움말</span></button></div>
   </aside>
   </div>
 
@@ -78,15 +83,21 @@
       <div class="faces" id="faces"></div>
       <span class="count" id="count"></span>
       <span class="mode-chip" id="mode-chip" hidden></span>
-      <button type="button" class="friends-toggle" id="pins-btn" title="고정된 메시지" style="margin-left:auto">
+      <button type="button" class="friends-toggle" id="head-more" title="방 메뉴" aria-label="방 메뉴" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg><span class="badge dot" id="head-more-dot" hidden></span></button>
+      <div class="head-menu" id="head-menu" role="menu" hidden>
+        <button type="button" role="menuitem" data-hm="pins-btn">고정된 메시지 <b id="hm-pins"></b></button>
+        <button type="button" role="menuitem" data-hm="notes-toggle">방 노트 <b id="hm-work"></b></button>
+        <button type="button" role="menuitem" data-hm="settings-btn">설정</button>
+      </div>
+      <button type="button" class="friends-toggle head-hide" id="pins-btn" title="고정된 메시지" style="margin-left:auto">
         <span class="badge" id="pins-count" style="background:var(--muted)"></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5z"/><path d="M12 12v8.5"/></svg>
       </button>
-      <button type="button" class="friends-toggle" id="notes-toggle" title="작업 현황 · 할 일 · 예약 · 기억" style="margin-left:0">
+      <button type="button" class="friends-toggle head-hide" id="notes-toggle" title="작업 현황 · 할 일 · 예약 · 기억" style="margin-left:0">
         <span class="badge" id="work-badge" hidden></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></svg>
       </button>
-      <button type="button" class="friends-toggle" id="settings-btn" title="설정" style="margin-left:0">
+      <button type="button" class="friends-toggle head-hide" id="settings-btn" title="설정" style="margin-left:0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
       <button type="button" class="friends-toggle" id="friends-toggle" title="친구 목록 접기/펼치기" style="margin-left:0">
@@ -99,11 +110,14 @@
       <button type="button" data-view="mentions"><i class="vt-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.8a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg></i><em>나를 부른 글</em> <span id="cnt-mentions"></span></button>
       <button type="button" data-view="collect"><i class="vt-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></i><em>모아 보기</em></button>
     </nav>
-    <div class="offline-bar" id="offline-bar" hidden></div>
-    <div class="pin-bar" id="pin-bar" hidden></div>
-    <div class="calls-bar" id="calls-bar" hidden></div>
-    <div class="unread-bar" id="unread-bar" hidden></div>
-    <div class="debate-bar" id="debate-bar" hidden></div>
+    <div class="banners" id="banners">
+      <div class="offline-bar" id="offline-bar" hidden></div>
+      <div class="pin-bar" id="pin-bar" hidden></div>
+      <div class="calls-bar" id="calls-bar" hidden></div>
+      <div class="unread-bar" id="unread-bar" hidden></div>
+      <div class="debate-bar" id="debate-bar" hidden></div>
+      <button type="button" class="banner-chip" id="banner-chip" hidden></button>
+    </div>
     <div id="log"></div>
     <div id="threads-view" hidden></div>
     <div class="typing" id="typing"></div>

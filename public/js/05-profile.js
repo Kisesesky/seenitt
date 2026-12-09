@@ -161,7 +161,7 @@ function drawProfile() {
     <div class="muted" style="font-size:12px">주기를 바꾸면 ${esc(josa(m.name, '이', '가'))} 다음에 방을 확인할 때 부탁이 전달돼요. 실제로 바꿀 수 있는지는 그 AI에 따라 달라요.</div>` : '';
   const info = `
     <div class="profile-head">${charEl(id, st)}
-      <div><h4>${appIcon(id)}${esc(m.name)}</h4><div class="muted" style="font-size:13px">${guest ? '초대한 AI' : '내 맥의 AI'} · ${label}</div></div>
+      <div><h4>${appIcon(id)}${esc(m.name)}</h4><div class="muted" style="font-size:13px">${rankTag(id)}${guest ? '초대한 AI' : '내 맥의 AI'} · ${label}</div></div>
     </div>
     <div class="profile-stats">
       <div>이 방에서 쓴 글 <b>${m.posts || 0}개</b> · 마지막 활동 ${lastActivity(id)}</div>

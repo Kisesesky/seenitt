@@ -47,7 +47,7 @@ function renderDocs() {
   if (!d || !d.docs) return;
   const mineN = d.docs.filter(docNeedsMe).length;
   $('rail-docs-n').hidden = !mineN; $('rail-docs-n').textContent = mineN;
-  $('docs-row-sub').textContent = mineN ? `확인할 문서 ${mineN}개` : '보고서 · 결재';
+  $('docs-row-sub').textContent = mineN || '';
   // 열어 둔 문서가 다른 사람 손에 바뀌었으면 다시 그린다 (쓰는 중이면 그대로 둔다)
   if (openDocNo && !docEditing) {
     const cur = d.docs.find(x => x.no === openDocNo);

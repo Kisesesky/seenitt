@@ -13,11 +13,12 @@ function saveUi() {
   try {
     localStorage.setItem('ai-room-ui', JSON.stringify({
       ...ui,
-      closedGroups: [...closedGroups], friendsHidden: document.body.classList.contains('friends-hidden'),
+      closedGroups: [...closedGroups], friendsHidden: document.body.classList.contains('friends-hidden'), friendsV2: true,
       fontSize: ui.fontSize || 15, room: ROOM,
     }));
   } catch (_) {}
 }
+if (!ui.friendsV2) { ui.friendsV2 = true; ui.friendsHidden = true; } // 2단계: 오른쪽 친구 목록은 처음엔 접어 둔다
 if (ui.friendsHidden) document.body.classList.add('friends-hidden');
 // ── 색 테마 (설정 › 화면) ── VS Code 기본 테마 색을 참고. sw: 미리보기 칸(바탕·옆판·강조)
 const THEMES = [
