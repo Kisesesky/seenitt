@@ -8,6 +8,16 @@ const list = [
 ];
 
 const byId = Object.fromEntries(list.map(a => [a.id, a]));
+for (const a of list) { a.baseName = a.name; a.baseAliases = [...(a.aliases || [])]; }
+
+// 부르는 이름(호칭): 대표가 정한 이름으로 바꾼다. 원래 이름은 별칭으로 남아서 @GPT도 계속 통한다.
+function setNicknames(map = {}) {
+  for (const a of list) {
+    const nick = String(map[a.id] || '').trim();
+    a.name = nick || a.baseName;
+    a.aliases = nick ? [a.baseName, ...a.baseAliases] : [...a.baseAliases];
+  }
+}
 
 function get(id) {
   return byId[id] || null;
@@ -48,8 +58,9 @@ function mentioned(text, roomAgents, { allowAll = true } = {}) {
   if (allowAll && toks.some(t => nameHit(t, '모두') || nameHit(t, 'all') || nameHit(t, 'everyone'))) return [...roomAgents];
   return roomAgents.filter(id => {
     const a = get(id);
-    return a && [a.name, ...(a.aliases || [])].some(n => toks.some(t => nameHit(t, n)));
+    // 긴 이름부터 맞춰 본다 (호칭과 원래 이름 둘 다)
+    return a && [a.name, ...(a.aliases || [])].sort((x, y) => y.length - x.length).some(n => toks.some(t => nameHit(t, n)));
   });
 }
 
-module.exports = { list, get, checkAll, mentioned, nameHit, mentionTokens };
+module.exports = { list, get, checkAll, mentioned, nameHit, mentionTokens, setNicknames };

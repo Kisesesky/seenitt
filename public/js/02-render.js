@@ -74,7 +74,7 @@ function noOf(id) { return room.messages.findIndex(m => m.id === id) + 1; }
 // @이름 을 파란 굵은 글씨로
 // 글 속 "D7" 같은 문서 번호는 눌러서 문서를 연다 (mid: 이 글의 id)
 function withMentions(text, mid) {
-  const names = [...room.agents, ...room.guests.filter(g => !g.revoked)].map(m => m.name).concat('모두', callGroups().map(g => g.name))
+  const names = [...room.agents, ...room.guests.filter(g => !g.revoked)].flatMap(m => [m.name, ...(m.aliases || [])]).concat('모두', callGroups().map(g => g.name))
     .sort((a, b) => b.length - a.length)
     .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   // 링크는 눌러서 열 수 있게 (주소 안의 @는 멘션으로 바꾸지 않음)

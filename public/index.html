@@ -27,6 +27,7 @@
   <nav class="rail" aria-label="홈과 채팅방">
     <button type="button" class="rail-btn home" id="rail-home" data-tip="홈" aria-label="홈"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 14S7 6.5 14 6.5 25.5 14 25.5 14 21 21.5 14 21.5 2.5 14 2.5 14z"/><path d="M10.2 14.2l2.6 2.5 5-5.2"/></svg></button>
     <button type="button" class="rail-btn home" id="rail-docs" data-tip="문서함" aria-label="문서함"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg><span class="rdot" id="rail-docs-n" hidden></span></button>
+    <button type="button" class="rail-btn home" id="rail-org" data-tip="조직" aria-label="조직"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="4.5" rx="1"/><rect x="3.5" y="16" width="6" height="4.5" rx="1"/><rect x="14.5" y="16" width="6" height="4.5" rx="1"/><path d="M12 8v4M6.5 16v-2h11v2"/></svg></button>
     <button type="button" class="rail-btn home" id="rail-calls" data-tip="나를 부른 글" aria-label="나를 부른 글"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.8a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg><span class="rdot" id="rail-calls-n" hidden></span></button>
     <div class="rail-sep"></div>
     <div id="rail-rooms"></div>
@@ -43,6 +44,7 @@
     <nav class="side-nav" aria-label="바로 가기">
       <button type="button" class="nav-row" id="home-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg></i><span>홈</span></button>
       <button type="button" class="nav-row" id="docs-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg></i><span>문서함</span><b class="nav-n" id="docs-row-sub"></b></button>
+      <button type="button" class="nav-row" id="org-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="4.5" rx="1"/><rect x="3.5" y="16" width="6" height="4.5" rx="1"/><rect x="14.5" y="16" width="6" height="4.5" rx="1"/><path d="M12 8v4M6.5 16v-2h11v2"/></svg></i><span>조직</span></button>
       <button type="button" class="nav-row" id="calls-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.8a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg></i><span>나를 부른 글</span><b class="nav-n" id="calls-row-n"></b></button>
     </nav>
     <div class="rooms-head"><span>채팅방</span>
@@ -66,7 +68,6 @@
         <button type="button" class="friends-toggle" id="docs-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <div><h2>문서함</h2><p class="muted">AI가 쓴 보고서가 직급 순서로 올라와요 · 마지막은 내가 확인</p></div>
         <div class="docs-tools">
-          <button type="button" class="ghost small round" id="docs-roles">직급</button>
           <button type="button" class="primary small round" id="docs-new">새 문서</button>
         </div>
       </div>

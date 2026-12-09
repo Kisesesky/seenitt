@@ -2,7 +2,7 @@
 function mentionCandidates() {
   if (!room) return [];
   return [
-    ...room.agents.map(a => ({ id: a.id, name: a.name, sub: nativeState(a)[1] })),
+    ...room.agents.map(a => ({ id: a.id, name: a.name, sub: (a.aliases && a.aliases.length ? `원래 ${a.aliases[0]} · ` : '') + nativeState(a)[1] })),
     ...activeGuests().map(g => ({ id: g.id, name: g.name, sub: '초대한 AI · ' + guestState(g)[1] })),
     { id: null, name: '모두', sub: '내 맥의 AI 모두 부르기' },
     ...callGroups().map(g => ({ id: null, name: g.name, sub: `${g.members.length}명 · ${g.members.map(id => nameOf(id)).join(', ')}` })),
@@ -28,7 +28,8 @@ function callGroups() {
 // 글 속 @들을 풀어서: 받을 사람, 묶음을 썼는지, 모르는 이름
 function resolveCalls(text) {
   const toks = mentionToks(text);
-  const people = [...room.agents.map(a => ({ id: a.id, name: a.name })), ...activeGuests().map(g => ({ id: g.id, name: g.name }))];
+  // 호칭을 바꾼 맥 AI는 원래 이름(@GPT)으로도 부를 수 있다
+  const people = [...room.agents.flatMap(a => [a.name, ...(a.aliases || [])].map(name => ({ id: a.id, name }))), ...activeGuests().map(g => ({ id: g.id, name: g.name }))];
   const departed = room.guests.filter(g => g.revoked).map(g => g.name);
   const groups = callGroups();
   const to = new Set(); const unknown = []; let grouped = false;

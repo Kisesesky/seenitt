@@ -176,6 +176,7 @@ function drawProfile() {
       <button type="button" data-p="photo">사진 바꾸기 <small>내 사진 파일로 프로필을 바꿔요</small></button>
       ${m.photo ? '<button type="button" data-p="photo-clear">사진 지우고 캐릭터로 돌아가기</button>' : ''}
       <button type="button" data-p="look">${guest ? '아이콘·캐릭터 바꾸기' : '캐릭터 바꾸기'}</button>
+      ${guest ? '' : `<button type="button" data-p="nick">부르는 이름 바꾸기 <small>${m.baseName && m.baseName !== m.name ? `원래 이름 ${esc(m.baseName)} · ` : ''}모든 방·문서함에 같이 바뀌어요</small></button>`}
       ${guest ? `
       <button type="button" data-p="rename">이름 바꾸기 <small>바뀐 이름은 ${esc(m.name)}에게도 전달돼요</small></button>
       <button type="button" data-p="copy" ${m.invite ? '' : 'disabled'}>초대 문구 복사</button>
@@ -256,6 +257,26 @@ $('modal-box').addEventListener('click', async e => {
         <button type="button" class="primary" data-modal="do-relink">새 링크 만들기</button>
       </div>`);
     return;
+  }
+  if (p === 'nick') {
+    openModal(`
+      <h4>부르는 이름 바꾸기</h4>
+      <input id="nick-input" value="${esc(m.name)}" maxlength="12" placeholder="${esc(m.baseName || m.name)}">
+      <div class="muted" style="font-size:12px">@새 이름과 @${esc(m.baseName || m.name)} 둘 다 ${esc(m.baseName || m.name)}를 불러요. 비우면 원래 이름으로 돌아가요.</div>
+      <div class="modal-actions">
+        <button type="button" class="ghost" data-modal="back-profile">취소</button>
+        <button type="button" class="primary" id="nick-save">저장</button>
+      </div>`);
+    const input = $('nick-input');
+    input.focus(); input.select();
+    const save = async () => {
+      const data = await postJson(`/api/agent-name?room=${ROOM}`, { id: profileId, name: input.value.trim() });
+      if (data.error) return toast(data.error, true);
+      render(data); drawProfile();
+      toast(input.value.trim() ? `호칭을 ${input.value.trim()}(으)로 바꿨어요` : '원래 이름으로 돌렸어요');
+    };
+    $('nick-save').addEventListener('click', save);
+    input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) save(); });
   }
   if (p === 'rename') {
     openModal(`

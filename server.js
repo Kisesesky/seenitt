@@ -36,6 +36,7 @@ const INTERVALS = [1, 2, 3, 5, 10, 15, 30, 60]; // 외부 AI에게 부탁할 수
 
 fs.mkdirSync(WORK_DIR, { recursive: true });
 store.migrate(agents.list.map(a => a.id));
+agents.setNicknames(store.getSettings().agentNames || {}); // 대표가 붙인 호칭
 
 // AI별 현재 상태 (메모리에만 둠): { [roomId]: { [agentId]: 'idle' | 'thinking' } }
 const status = {};
@@ -258,6 +259,7 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
     if (!history && !extra) { task.state = 'done'; task.endedAt = new Date().toISOString(); return false; }
     if (opts.parent) extra = [extra, threadNote(room, opts.parent)].filter(Boolean).join('\n');
     extra = [membersNote(room), docsNote(agentId), extra].filter(Boolean).join('\n');
+    if (agent.name !== agent.baseName) extra = `[호칭] 원래 이름은 ${agent.baseName}이고, 이 방에서는 "${agent.name}"(으)로 불려. @${agent.name}이나 @${agent.baseName}이 너를 부르는 거야.\n${extra}`;
     const memo = notes.memoryNote(room);
     if (memo) extra = [memo, extra].filter(Boolean).join('\n\n');
     // 방 규칙이 바뀌었으면, 이미 대화 중인 AI에게도 한 번 다시 알려 준다
@@ -724,6 +726,8 @@ function roomView(room, req) {
     agents: room.agents.map(id => ({
       id,
       name: displayName(id),
+      baseName: agents.get(id)?.baseName || null,
+      aliases: agents.get(id)?.baseName && agents.get(id).name !== agents.get(id).baseName ? [agents.get(id).baseName] : [],
       color: agents.get(id)?.color || 2,
       look: (room.looks || {})[id] || null,
       photo: (room.photos || {})[id] || null,
@@ -833,6 +837,34 @@ const server = http.createServer(async (req, res) => {
     // GET /api/limits — AI 서비스별 5시간·주간 사용 한도
     if (req.method === 'GET' && url.pathname === '/api/limits') {
       return sendJson(res, 200, limits.getLimits(url.searchParams.get('force') === '1'));
+    }
+
+    // POST /api/agent-name { id, name } — 내 맥 AI의 부르는 이름(호칭). 이름만 바꾸는 전용 경로 (맥에서만)
+    if (req.method === 'POST' && url.pathname === '/api/agent-name') {
+      if (!access.isLocal(req)) return sendJson(res, 403, { error: '맥에서만 바꿀 수 있어요' });
+      const body = await readBody(req);
+      const a = agents.list.find(x => x.id === body.id);
+      if (!a) return sendJson(res, 400, { error: '내 맥 AI만 호칭을 바꿀 수 있어요' });
+      const name = String(body.name || '').trim();
+      if (name) {
+        if (name.length > 12 || /[\s@#\[\]]/.test(name)) return sendJson(res, 400, { error: '호칭은 띄어쓰기·@·#·괄호 없이 12자까지예요' });
+        const low = name.toLowerCase();
+        const reserved = ['나', '모두', '대표', 'all', 'everyone', ...Object.values(docs.RANKS), ...require('./lib/teams').load(docs.teams())];
+        if (reserved.some(n => String(n).toLowerCase() === low)) return sendJson(res, 400, { error: `"${name}"은(는) 직급·팀·나·모두와 겹쳐서 쓸 수 없어요` });
+        const others = [
+          ...agents.list.filter(x => x.id !== a.id).flatMap(x => [x.name, x.baseName, ...(x.aliases || [])]),
+          ...store.listRooms().flatMap(r => r.guests.filter(g => !g.revoked).map(g => g.name)),
+        ];
+        if (others.some(n => String(n).toLowerCase() === low)) return sendJson(res, 400, { error: `"${name}"은(는) 다른 멤버 이름과 겹쳐요` });
+      }
+      const map = { ...(store.getSettings().agentNames || {}) };
+      if (name && name !== a.baseName) map[a.id] = name; else delete map[a.id];
+      store.setSettings({ agentNames: map });
+      agents.setNicknames(map);
+      const roomId = url.searchParams.get('room');
+      const room = roomId && store.getRoom(roomId);
+      if (room) systemNote(room.id, name && name !== a.baseName ? `${a.baseName}의 호칭을 "${name}"(으)로 정했어요. @${name}, @${a.baseName} 둘 다 불러져요.` : `${a.baseName}의 호칭을 원래대로 돌렸어요.`);
+      return sendJson(res, 200, room ? roomView(store.getRoom(room.id), req) : { ok: true });
     }
 
     // POST /api/me { name?, look? } · POST /api/me/photo { data } — 내 이름·아바타 (맥에서만)

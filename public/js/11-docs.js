@@ -333,16 +333,14 @@ $('modal-box').addEventListener('change', async e => {
     const res = await postJson('/api/roles', { id: tm.dataset.teamId, team: tm.value.trim() });
     if (res.error) return toast(res.error, true);
     toast(tm.value.trim() ? `${tm.value.trim()}으로 정했어요` : '팀을 비웠어요');
-    docsKey = ''; refresh();
-    return;
+    return afterOrg();
   }
   const sel = e.target.closest('[data-role-id]');
   if (!sel) return;
   const res = await postJson('/api/roles', { id: sel.dataset.roleId, rank: Number(sel.value) });
   if (res.error) return toast(res.error, true);
   toast('직급을 바꿨어요');
-  docsKey = ''; refresh();
-  openRoles();
+  afterOrg();
 });
 $('docs-new').addEventListener('click', async () => {
   if (!docsData) { const r = await fetch('/api/docs'); docsData = await r.json(); }
@@ -358,23 +356,73 @@ function roleIcon(m) {
   if (key) return `<img class="app-icon" src="/apps/${key}.png" alt="">`;
   return `<span class="role-ini">${esc((m.name || '?').slice(0, 1))}</span>`;
 }
+// ── 조직: 대표 → 부장 → 팀별(과장·대리·사원) → 팀 없음(전사 공통). 팀은 목록에서 고른다 ──
 async function openRoles() {
-  const r = await fetch('/api/roles'); const data = await r.json();
-  const list = data.members.slice().sort((a, b) => b.rank - a.rank || (b.native - a.native) || a.name.localeCompare(b.name, 'ko'));
-  let html = `<div class="role-group">대표</div><div class="role-row">${myAvatar()}<span>${esc(myName())} ${ownerBadge()}</span><span></span><span class="muted" style="font-size:12px">방 주인</span></div>`, last = 0;
-  for (const m of list) {
-    if (m.rank !== last) { html += `<div class="role-group">${RANK_NAMES[m.rank]}</div>`; last = m.rank; }
-    html += `<div class="role-row">${roleIcon(m)}<span>${esc(m.name)}${m.native ? ' <span class="muted" style="font-size:12px">· 내 맥</span>' : ''}</span>
-      <input data-team-id="${m.id}" value="${esc(m.team || '')}" placeholder="팀 없음" list="team-list">
-      <select data-role-id="${m.id}">${[4, 3, 2, 1].map(k => `<option value="${k}" ${k === m.rank ? 'selected' : ''}>${RANK_NAMES[k]}</option>`).join('')}</select></div>`;
-  }
-  openModal(`<h4>직급</h4>
-    <p class="muted" style="font-size:13px">문서는 쓴 AI보다 높은 직급 순서로 검토가 올라가고, 마지막은 대표(나)가 확인해요. 팀을 정하면 같은 팀(또는 팀 없는 공통 멤버)만 검토해요. 같은 직급이 없으면 건너뛰어요.</p>
-    <datalist id="team-list">${(data.teams || []).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
-    <div style="display:grid;gap:8px">${html}</div>
+  const data = await (await fetch('/api/org')).json();
+  const teams = data.teams || [];
+  const byRank = (a, b) => b.rank - a.rank || (b.native - a.native) || a.name.localeCompare(b.name, 'ko');
+  const ms = data.members.slice().sort(byRank);
+  const row = m => `<div class="org-row">${roleIcon(m)}<span class="org-name">${esc(m.name)}${m.native ? ' <small class="muted">내 맥</small>' : ''}</span>
+    <select data-role-id="${m.id}" aria-label="${esc(m.name)} 직급">${[4, 3, 2, 1].map(k => `<option value="${k}" ${k === m.rank ? 'selected' : ''}>${RANK_NAMES[k]}</option>`).join('')}</select>
+    <select data-team-id="${m.id}" aria-label="${esc(m.name)} 팀"><option value="">팀 없음</option>${teams.map(t => `<option ${t === m.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+  const box = (title, list, sub = '') => `<section class="org-box"><div class="org-box-head"><b>${title}</b><small class="muted">${sub || `${list.length}명`}</small></div>
+    ${list.length ? list.map(row).join('') : '<div class="w-empty">아직 없어요</div>'}</section>`;
+  const heads = ms.filter(m => m.rank === 4);
+  const rest = ms.filter(m => m.rank < 4);
+  openModal(`<h4>조직</h4>
+    <p class="muted" style="font-size:13px">문서는 쓴 AI보다 높은 직급 순서로 검토가 올라가고 마지막은 대표가 확인해요. 팀이 있으면 같은 팀(또는 팀 없는 공통 멤버)만 검토해요. @팀이름으로 팀 전체를 부를 수 있어요.</p>
+    <div class="org-teams"><span class="org-label">팀</span>
+      ${teams.map(t => `<span class="org-chip"><b>${esc(t)}</b><button type="button" data-team-rename="${esc(t)}" title="이름 바꾸기" aria-label="${esc(t)} 이름 바꾸기">${ICON.pen}</button><button type="button" data-team-remove="${esc(t)}" title="지우기" aria-label="${esc(t)} 지우기">×</button></span>`).join('')}
+      <form class="org-add" id="org-add"><input id="org-add-name" placeholder="새 팀 이름" maxlength="12"><button type="submit" class="ghost small round">추가</button></form></div>
+    <div class="org-chart">
+      <section class="org-box org-top"><div class="org-box-head"><b>대표</b></div><div class="org-row">${myAvatar()}<span class="org-name">${esc(myName())} ${ownerBadge()}</span><span></span><span class="muted" style="font-size:12px">방 주인</span></div></section>
+      ${box('부장', heads)}
+      <div class="org-teams-grid">
+        ${teams.map(t => box(esc(t), rest.filter(m => m.team === t))).join('')}
+        ${box('팀 없음 (전사 공통)', rest.filter(m => !m.team || !teams.includes(m.team)), '어느 팀 문서든 검토')}
+      </div>
+    </div>
     <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`, { wide: true });
+  $('org-add').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('org-add-name').value.trim();
+    const res = await postJson('/api/org', { op: 'add', name });
+    if (res.error) return toast(res.error, true);
+    toast(`${name} 팀을 만들었어요`); afterOrg();
+  });
 }
-$('docs-roles').addEventListener('click', openRoles);
+async function afterOrg() { docsKey = ''; friendsKey = ''; if (typeof refresh === 'function') refresh(); openRoles(); }
+$('modal-box').addEventListener('click', async e => {
+  const rn = e.target.closest('[data-team-rename]');
+  if (rn) {
+    // 칩 자리에서 바로 고친다 (Enter 저장 · Esc 취소)
+    const from = rn.dataset.teamRename;
+    const chip = rn.closest('.org-chip');
+    chip.innerHTML = `<input class="org-rename" value="${esc(from)}" maxlength="12" aria-label="새 팀 이름">`;
+    const inp = chip.querySelector('input');
+    inp.focus(); inp.select();
+    inp.addEventListener('keydown', async ev => {
+      if (ev.key === 'Escape') { ev.stopPropagation(); return openRoles(); }
+      if (ev.key !== 'Enter' || ev.isComposing) return;
+      const name = inp.value.trim();
+      if (!name || name === from) return openRoles();
+      const res = await postJson('/api/org', { op: 'rename', from, name });
+      if (res.error) return toast(res.error, true);
+      toast(`${from} → ${name}`); afterOrg();
+    });
+    return;
+  }
+  const rm = e.target.closest('[data-team-remove]');
+  if (rm) {
+    const name = rm.dataset.teamRemove;
+    if (rm.dataset.sure !== '1') { rm.dataset.sure = '1'; rm.textContent = '지우기?'; return; }
+    const res = await postJson('/api/org', { op: 'remove', name });
+    if (res.error) return toast(res.error, true);
+    toast(`${name} 팀을 지웠어요. 소속 멤버는 '팀 없음'이 됐어요`); return afterOrg();
+  }
+});
+$('org-row').addEventListener('click', () => { setRooms(false); openRoles(); });
+$('rail-org').addEventListener('click', openRoles);
 
 $('rooms').addEventListener('click', e => {
   const more = e.target.closest('[data-room-more]');
