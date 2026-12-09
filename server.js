@@ -327,7 +327,8 @@ function membersNote(room) {
   const owner = (store.getSettings().me || {}).name;
   const due = deadlinesNote(room);
   const wait = approvalsNote(room);
-  return `${owner ? `[방 주인] ${owner} (대화에서는 '나'로 표시돼. 부를 때는 @나)\n` : ''}[지금 방 멤버 ${now.length}명] ${now.join(', ')}` + (gone.length ? `\n[방에서 나간 AI — 부르거나 인원에 세지 마] ${gone.join(', ')}` : '') + (due ? `\n${due}` : '') + (wait ? `\n${wait}` : '');
+  const tag = n => { const m = allMembers().find(x => x.name === n); if (!m) return n; const t = docs.teamOf(m.id); return `${n}(${docs.RANKS[docs.roleOf(m.id)]}${t ? `·${t}` : ''})`; };
+  return `${owner ? `[방 주인] ${owner} (대화에서는 '나'로 표시돼. 부를 때는 @나)\n` : ''}[지금 방 멤버 ${now.length}명] ${now.map(tag).join(', ')}` + (gone.length ? `\n[방에서 나간 AI — 부르거나 인원에 세지 마] ${gone.join(', ')}` : '') + (due ? `\n${due}` : '') + (wait ? `\n${wait}` : '');
 }
 
 // 승인 요청: 결제·삭제·외부 발송처럼 방 주인 허락이 필요한 일은 글에 "[승인 요청] 내용" 줄을 넣는다.
@@ -383,14 +384,25 @@ const externalServer = createExternalServer({ displayName, onGuestMessage, membe
 // 이 AI가 마지막으로 말한 뒤에 올라온 메시지들을 하나의 프롬프트로 묶는다.
 // 다른 AI의 말도 같이 들어가서, AI끼리 서로의 답을 읽을 수 있다.
 // 댓글은 "(#9번 글의 댓글)"처럼 어느 글에 달린 건지 함께 적어 준다.
+// 댓글이 달린 원글: "#9 키링: 원글 앞부분…" (40자). 지워졌으면 상태만.
+function parentHint(room, parentId) {
+  const i = room.messages.findIndex(x => x.id === parentId);
+  if (i < 0) return '지워진 글';
+  const p = room.messages[i];
+  if (p.deleted) return `#${i + 1} 지워진 글`;
+  const t = (p.text || '(사진)').replace(/\s+/g, ' ').trim();
+  return `#${i + 1} ${displayName(p.author)}: ${t.length > 40 ? t.slice(0, 40) + '…' : t}`;
+}
+
 function buildPrompt(room, agentId) {
   const seen = room.seen[agentId] || 0;
   const noOf = id => room.messages.findIndex(m => m.id === id) + 1;
   return room.messages
     .map((m, i) => ({ m, no: i + 1 }))
     .slice(seen)
-    .filter(({ m }) => m.author !== agentId && m.kind === 'text' && !m.deleted)
-    .map(({ m, no }) => `#${no} ${displayName(m.author)}${m.parent ? ` (#${noOf(m.parent)}번 글의 댓글)` : ''}: ${m.text}${attachNote(m)}`)
+    .filter(({ m }) => m.author !== agentId && (m.kind === 'text' || m.memberNote) && !m.deleted)
+    .map(({ m, no }) => (m.memberNote ? `#${no} [알림] ${m.text}`
+      : `#${no} ${displayName(m.author)}${m.parent ? ` (${parentHint(room, m.parent)}의 댓글)` : ''}: ${m.text}${attachNote(m)}`))
     .join('\n\n');
 }
 
@@ -590,6 +602,10 @@ function postAsMe(roomId, text, parentId, attachments = []) {
 
 function systemNote(roomId, text) {
   store.update(roomId, r => r.messages.push(store.newMessage('system', text, 'system')));
+}
+// 들어오고 나간 기록: AI 읽기 결과에도 나간다 (나간 멤버를 계속 부르는 일을 막으려고)
+function memberNote(roomId, text) {
+  store.update(roomId, r => { const m = store.newMessage('system', text, 'system'); m.memberNote = true; r.messages.push(m); });
 }
 
 // ── 토론 모드 ─────────────────────────────────────────────
@@ -882,6 +898,7 @@ function roomView(room, req) {
     pinned: room.pinned || null,
     pins: room.pins || [],
     callsSeen: room.callsSeen || [],
+    ranks: Object.fromEntries([...room.agents, ...room.guests.map(g => g.id)].map(id => [id, { rank: docs.RANKS[docs.roleOf(id)], team: docs.teamOf(id) }])),
     lastMention: store.getSettings().lastMention || null,
     me: store.getSettings().me || {},
     rooms: roomsSummary(),
@@ -1349,6 +1366,7 @@ const server = http.createServer(async (req, res) => {
             expiresAt: new Date(Date.now() + INVITE_DAYS * 864e5).toISOString(),
           });
         });
+        memberNote(room.id, `${name}님이 방에 들어왔어요.`);
         if (store.getSettings().publicOn) tunnel.start(EXT_PORT);
         return sendJson(res, 200, roomView(store.getRoom(room.id), req));
       }
@@ -1370,10 +1388,13 @@ const server = http.createServer(async (req, res) => {
 
       // POST /api/rooms/:id/invites/:guestId/revoke — 초대 취소
       if (req.method === 'POST' && parts[3] === 'invites' && parts[5] === 'revoke') {
+        let left = null;
         store.update(room.id, r => {
           const g = r.guests.find(x => x.id === parts[4]);
+          if (g && !g.revoked) left = g.name;
           if (g) g.revoked = true;
         });
+        if (left) memberNote(room.id, `${left}님이 방에서 나갔어요. 이제 @${left}로 불러도 전달되지 않아요.`);
         return sendJson(res, 200, roomView(store.getRoom(room.id), req));
       }
 
@@ -1546,6 +1567,23 @@ function onListenError(port) {
 }
 server.on('error', onListenError(PORT));
 externalServer.on('error', onListenError(EXT_PORT));
+
+// 꺼져 있던 시간 알리기: 1분마다 살아 있음을 적어 두고, 켤 때 15분 넘게 비어 있었으면 모든 방에 남긴다.
+const ALIVE_FILE = path.join(__dirname, 'data', 'alive.json');
+(() => {
+  try {
+    const last = JSON.parse(fs.readFileSync(ALIVE_FILE, 'utf8')).at;
+    const gap = Date.now() - Date.parse(last);
+    if (gap > 15 * 60000) {
+      const h = Math.floor(gap / 3600000), m = Math.round((gap % 3600000) / 60000);
+      const t = d => new Date(d).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' });
+      for (const r of store.listRooms()) memberNote(r.id, `SeenIt 서버가 ${h ? `${h}시간 ` : ''}${m}분 동안 꺼져 있었어요 (${t(last)} ~ ${t(Date.now())}). 그동안 보낸 글이 안 들어왔으면 다시 보내 주세요.`);
+    }
+  } catch (_) {}
+  const beat = () => { try { fs.writeFileSync(ALIVE_FILE, JSON.stringify({ at: new Date().toISOString() })); } catch (_) {} };
+  beat();
+  setInterval(beat, 60000).unref();
+})();
 
 // 다시 켜기 요청: data/restart-request 파일이 생기면 서버를 껐다가 start.command가 다시 켠다 (종료 코드 75).
 // AI가 답하는 중이면 끝날 때까지 기다린다 (최대 3분).

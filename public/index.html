@@ -280,6 +280,8 @@
     background: var(--panel); font-size: 13px; cursor: pointer;
   }
   .pin-bar[hidden] { display: none; }
+  .offline-bar { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 50; margin-top: 10px; background: var(--error); color: #fff; font-size: 13px; padding: 7px 14px; border-radius: 999px; max-width: calc(100vw - 24px); text-align: center; }
+  .offline-bar[hidden] { display: none; }
   .calls-bar { display: flex; align-items: center; gap: 8px; padding: 7px 20px; border-bottom: 1px solid var(--line); font-size: 13px; }
   .calls-bar[hidden] { display: none; }
   .calls-bar b { color: var(--accent); }
@@ -416,6 +418,10 @@
   .friend .char { width: 36px; height: 36px; }
   .friend-name { font-weight: 600; font-size: 14px; color: var(--c, var(--text)); }
   .friend-sub { font-size: 12px; color: var(--muted); }
+  .rank-tag { color: var(--text); margin-right: 6px; }
+  .rank-tag::after { content: '·'; margin-left: 6px; color: var(--muted); }
+  .reply-ctx { font-size: 12.5px; color: var(--muted); padding: 0 6px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reply-ctx b { color: var(--text); font-weight: 600; }
   .friend-more { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 18px; padding: 0 4px; }
   /* ⋯ 메뉴 */
   #menu {
@@ -1134,6 +1140,7 @@
       <button type="button" data-view="mentions"><i class="vt-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.8a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg></i><em>나를 부른 글</em> <span id="cnt-mentions"></span></button>
       <button type="button" data-view="collect"><i class="vt-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></i><em>모아 보기</em></button>
     </nav>
+    <div class="offline-bar" id="offline-bar" hidden></div>
     <div class="pin-bar" id="pin-bar" hidden></div>
     <div class="calls-bar" id="calls-bar" hidden></div>
     <div class="unread-bar" id="unread-bar" hidden></div>
@@ -1176,6 +1183,7 @@
     <div class="composer">
       <div id="thread-mention-pop" class="mention-pop" hidden></div>
       <div class="attach-strip" id="thread-attach-strip" hidden></div>
+      <div class="reply-ctx" id="thread-ctx"></div>
       <form id="thread-form">
         <button type="button" class="c-btn" id="thread-plus-btn" title="더 보기" aria-label="더 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <input type="file" id="thread-attach-input" accept="image/*" multiple hidden>
@@ -1563,6 +1571,9 @@
   }
   function guestState(g) {
     if (!g.lastSeenAt) return ['away', '아직 안 들어옴'];
+    // 평소 확인 주기의 2배가 넘도록 안 오면 연결 끊김 의심 (주기가 긴 AI는 그만큼 기다린다)
+    const every = Math.max(g.observed || 0, g.interval || 1, 1);
+    if (Date.now() - Date.parse(g.lastSeenAt) > (every * 2 + 3) * 60000) return ['away', `연결 끊김 의심 · ${ago(g.lastSeenAt)} 확인`];
     const fresh = Date.now() - Date.parse(g.lastSeenAt) < 3 * 60000;
     return [fresh ? 'ok' : 'away', ago(g.lastSeenAt) + ' 확인'];
   }
@@ -1894,6 +1905,9 @@
     document.body.classList.toggle('thread-open', !!parent);
     if (!parent) return;
     if (threadId && (room.messages.find(m => m.id === threadId) || {}).kind === 'gone') threadId = null;
+    // 입력칸 위에 어느 글에 다는지 한 줄로
+    const first = parent.deleted ? '지워진 글이에요' : (parent.text || '(사진)').replace(/\s+/g, ' ').trim();
+    $('thread-ctx').innerHTML = `<b>#${noOf(parent.id)} ${esc(nameOf(parent.author))}</b> ${esc(first.length > 50 ? first.slice(0, 50) + '…' : first)}에 댓글`;
     const replies = room.messages.filter(m => m.parent === threadId && m.kind !== 'gone');
     const key = JSON.stringify([threadId, parent.deleted, parent.reactions, parent.saved, replies.map(r => [r.id, r.deleted, r.reactions, r.saved]), room.agents.map(a => a.status)]);
     if (key === threadKey) return;
@@ -2020,7 +2034,7 @@
   function renderFriends(onMac) {
     const guests = activeGuests();
     const key = JSON.stringify([agentHealth, room.agents.map(a => [a.id, a.status, a.usage, a.look]),
-      guests.map(g => [g.id, g.name, guestState(g), g.look, g.photo, g.app]), room.agents.map(a => a.photo), [...closedGroups], onMac]);
+      guests.map(g => [g.id, g.name, guestState(g), g.look, g.photo, g.app]), room.agents.map(a => a.photo), [...closedGroups], onMac, room.ranks]);
     if (key === friendsKey) return;
     friendsKey = key;
 
@@ -2035,7 +2049,7 @@
       const [st, label] = nativeState(a);
       return `<div class="friend"><div class="friend-main" data-profile="${a.id}">${charEl(a.id, st)}
         <div><div class="friend-name" style="--c:${colorOf(a.id)}">${appIcon(a.id)}${esc(a.name)}</div>
-        <div class="friend-sub">${label}</div>
+        <div class="friend-sub">${rankTag(a.id)}${label}</div>
         ${limitMini(a.id)}</div>
         ${moreBtn(a.id)}</div></div>`;
     }).join('');
@@ -2045,7 +2059,7 @@
     $('guest-list').innerHTML = guests.length ? guests.map(g => {
       const [st, label] = guestState(g);
       return `<div class="friend"><div class="friend-main" data-profile="${g.id}">${charEl(g.id, st)}
-        <div><div class="friend-name" style="--c:${colorOf(g.id)}">${appIcon(g.id)}${esc(g.name)}</div><div class="friend-sub">${label}</div></div>
+        <div><div class="friend-name" style="--c:${colorOf(g.id)}">${appIcon(g.id)}${esc(g.name)}</div><div class="friend-sub">${rankTag(g.id)}${label}</div></div>
         ${moreBtn(g.id)}</div></div>`;
     }).join('') : `<div class="friend muted" style="font-size:13px">아직 없어요. 위의 <b>친구 초대</b>로 피클 같은 AI를 불러 보세요.</div>`;
   }
@@ -2169,6 +2183,11 @@
 
   // ── 공지 · 이동 · 저장 · 검색 · 정리 · 내보내기 ─────────────
   // 안 읽은 호출: AI가 @나·@모두로 부른 글 중 아직 열어 보지 않은 것 (최근 3일). 확인 기록은 서버에 둬서 기기가 달라도 같다.
+  // 친구 목록에 직급·팀 (문서함 직급 창에서 정한 것)
+  function rankTag(id) {
+    const r = room.ranks && room.ranks[id];
+    return r ? `<span class="rank-tag">${esc(r.rank)}${r.team ? ` · ${esc(r.team)}` : ''}</span>` : '';
+  }
   function unreadCalls() {
     const seen = new Set(room.callsSeen || []);
     const since = Date.now() - 3 * 86400000;
@@ -3294,6 +3313,9 @@
       if (sending) return;
       const text = input.value.trim();
       if (attacher && attacher.busy()) return toast('사진을 올리는 중이에요. 잠시만요');
+      const activeNames = new Set(activeGuests().map(g => g.name));
+      const goneCalled = [...new Set(room.guests.filter(g => g.revoked && !activeNames.has(g.name) && text.includes('@' + g.name)).map(g => g.name))];
+      if (goneCalled.length) toast(`${goneCalled.join(', ')}은(는) 방에서 나가서 호출이 가지 않아요`, true);
       const attachments = attacher ? attacher.take() : [];
       if (!text && !attachments.length) return;
       close();
@@ -3367,9 +3389,18 @@
       render(await res.json());
       mainComposer.redraw();
       threadComposer.redraw();
+      online(true);
     } catch (_) {
-      $('typing').textContent = '서버와 연결이 끊겼어요. 실행 창이 켜져 있는지 확인해 주세요.';
+      online(false);
     }
+  }
+  // 서버에 닿지 못하면 위쪽에 띠를 띄우고, 다시 연결되면 지운다
+  let lastOkAt = Date.now(), failCount = 0;
+  function online(ok) {
+    if (ok) { lastOkAt = Date.now(); failCount = 0; $('offline-bar').hidden = true; return; }
+    if (++failCount < 2) return; // 한 번 실패는 넘어간다
+    $('offline-bar').hidden = false;
+    $('offline-bar').textContent = `서버에 연결할 수 없어요 · 마지막 연결 ${time(new Date(lastOkAt).toISOString())} · 맥의 SeenIt 창이 켜져 있는지 확인해 주세요`;
   }
 
   async function checkAgents() {
