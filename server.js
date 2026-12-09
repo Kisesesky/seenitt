@@ -587,17 +587,29 @@ function postAsMe(roomId, text, parentId, attachments = []) {
   });
   if (parentMsg) {
     // 댓글: 부른 AI만 같은 스레드 안에서 답한다 (토론 모드여도 마찬가지).
-    for (const agentId of agents.mentioned(text, room.agents)) askAgent(roomId, agentId, '', { parent: parentMsg.id });
+    for (const agentId of calledAgents(text, room)) askAgent(roomId, agentId, '', { parent: parentMsg.id });
   } else if (debates[roomId]) {
     // 토론 중 끼어들기: 저장만 하면 다음 차례 AI가 읽는다.
   } else if (room.mode === 'debate') {
     runDebate(roomId, text).catch(err => console.error('토론 오류:', err));
-  } else if (room.mode === 'lead' && !agents.mentioned(text, room.agents).length && !/@\S/.test(text)) {
+  } else if (room.mode === 'lead' && !calledAgents(text, room).length && !/@\S/.test(text)) {
     // 팀장 모드: 아무도 부르지 않으면 팀장이 받는다 (누군가 부르면 평소처럼 그 AI만).
     runLead(roomId, text).catch(err => console.error('팀장 오류:', err));
   } else {
-    for (const agentId of agents.mentioned(text, room.agents)) askAgent(roomId, agentId);
+    for (const agentId of calledAgents(text, room)) askAgent(roomId, agentId);
   }
+}
+
+// 부른 내 맥 AI: 이름(@클로드) + 묶음(@과장·@대리·@GPT팀 등, 직급 창에서 정한 직급·팀). 한 AI는 한 번만.
+function calledAgents(text, room) {
+  const ids = new Set(agents.mentioned(text, room.agents));
+  const toks = [...String(text || '').matchAll(/(^|\s)@([^\s@]+)/g)].map(m => m[2]);
+  for (const id of room.agents) {
+    const rank = docs.RANKS[docs.roleOf(id)];
+    const team = docs.teamOf(id);
+    if (toks.some(t => t.startsWith(rank) || (team && t.startsWith(team)))) ids.add(id);
+  }
+  return [...ids];
 }
 
 function systemNote(roomId, text) {

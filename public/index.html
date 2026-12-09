@@ -282,6 +282,9 @@
   .pin-bar[hidden] { display: none; }
   .offline-bar { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 50; margin-top: 10px; background: var(--error); color: #fff; font-size: 13px; padding: 7px 14px; border-radius: 999px; max-width: calc(100vw - 24px); text-align: center; }
   .offline-bar[hidden] { display: none; }
+  .call-hint { font-size: 12.5px; color: var(--muted); padding: 0 8px 6px; }
+  .call-hint[hidden] { display: none; }
+  .call-hint.bad { color: var(--error); }
   .calls-bar { display: flex; align-items: center; gap: 8px; padding: 7px 20px; border-bottom: 1px solid var(--line); font-size: 13px; }
   .calls-bar[hidden] { display: none; }
   .calls-bar b { color: var(--accent); }
@@ -1647,7 +1650,7 @@
 
   // @이름 을 파란 굵은 글씨로
   function withMentions(text) {
-    const names = [...room.agents, ...room.guests.filter(g => !g.revoked)].map(m => m.name).concat('모두')
+    const names = [...room.agents, ...room.guests.filter(g => !g.revoked)].map(m => m.name).concat('모두', callGroups().map(g => g.name))
       .sort((a, b) => b.length - a.length)
       .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     // 링크는 눌러서 열 수 있게 (주소 안의 @는 멘션으로 바꾸지 않음)
@@ -3234,7 +3237,53 @@
       ...room.agents.map(a => ({ id: a.id, name: a.name, sub: nativeState(a)[1] })),
       ...activeGuests().map(g => ({ id: g.id, name: g.name, sub: '초대한 AI · ' + guestState(g)[1] })),
       { id: null, name: '모두', sub: '내 맥의 AI 모두 부르기' },
+      ...callGroups().map(g => ({ id: null, name: g.name, sub: `${g.members.length}명 · ${g.members.map(id => nameOf(id)).join(', ')}` })),
     ];
+  }
+  // 묶어서 부르기: 직급(사원~부장)과 팀. 직급 창(문서함)에서 정한 것.
+  function callGroups() {
+    if (!room || !room.ranks) return [];
+    const ids = [...room.agents.map(a => a.id), ...activeGuests().map(g => g.id)];
+    const groups = new Map();
+    for (const id of ids) {
+      const r = room.ranks[id];
+      if (!r) continue;
+      for (const key of [r.rank, r.team].filter(Boolean)) {
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(id);
+      }
+    }
+    const order = ['부장', '과장', '대리', '사원'];
+    return [...groups].map(([name, members]) => ({ name, members }))
+      .sort((a, b) => (order.indexOf(a.name) + 1 || 9) - (order.indexOf(b.name) + 1 || 9) || a.name.localeCompare(b.name, 'ko'));
+  }
+  // 글 속 @들을 풀어서: 받을 사람, 묶음을 썼는지, 모르는 이름
+  function resolveCalls(text) {
+    const toks = [...String(text || '').matchAll(/(^|\s)@([^\s@]+)/g)].map(m => m[2]);
+    const people = [...room.agents.map(a => ({ id: a.id, name: a.name })), ...activeGuests().map(g => ({ id: g.id, name: g.name }))];
+    const departed = room.guests.filter(g => g.revoked).map(g => g.name);
+    const groups = callGroups();
+    const to = new Set(); const unknown = []; let grouped = false;
+    for (const t of toks) {
+      const lower = t.toLowerCase();
+      if (/^(나|모두|all|everyone)/i.test(t)) continue;
+      const g = groups.find(x => t.startsWith(x.name));
+      const p = people.filter(x => lower.startsWith(x.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0];
+      if (g && (!p || g.name.length >= p.name.length)) { grouped = true; g.members.forEach(id => to.add(id)); continue; }
+      if (p) { to.add(p.id); continue; }
+      if (departed.some(n => t.startsWith(n))) continue; // 나간 멤버는 따로 안내
+      unknown.push('@' + t);
+    }
+    return { to: [...to], grouped, unknown };
+  }
+  // 입력칸 위 안내: 묶음으로 부르면 받을 사람을 미리, 모르는 이름이면 빨갛게
+  function drawCallHint(input, hint) {
+    if (!room) return;
+    const r = resolveCalls(input.value);
+    hint.hidden = !r.grouped && !r.unknown.length;
+    hint.classList.toggle('bad', !!r.unknown.length);
+    hint.textContent = r.unknown.length ? `${r.unknown.join(', ')}: 없는 이름이에요. 보내기 전에 고쳐 주세요.`
+      : `받는 사람 ${r.to.length}명: ${r.to.map(id => nameOf(id)).join(', ')}`;
   }
 
   function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
@@ -3286,7 +3335,10 @@
       pick(Number(opt.dataset.i));
     });
     const ready = () => form.classList.toggle('ready', !!input.value.trim() || !!form.previousElementSibling?.querySelector?.('.thumb'));
-    input.addEventListener('input', () => { size(); update(); ready(); });
+    const hint = document.createElement('div');
+    hint.className = 'call-hint'; hint.hidden = true;
+    form.parentNode.insertBefore(hint, form);
+    input.addEventListener('input', () => { size(); update(); ready(); drawCallHint(input, hint); });
     form.addEventListener('ready-check', ready);
     input.addEventListener('click', update);
     input.addEventListener('blur', () => setTimeout(close, 150));
@@ -3313,6 +3365,9 @@
       if (sending) return;
       const text = input.value.trim();
       if (attacher && attacher.busy()) return toast('사진을 올리는 중이에요. 잠시만요');
+      const bad = resolveCalls(text).unknown;
+      if (bad.length) return toast(`${bad.join(', ')}: 없는 이름이에요. 전체에게 보내지 않았어요`, true);
+      hint.hidden = true;
       const activeNames = new Set(activeGuests().map(g => g.name));
       const goneCalled = [...new Set(room.guests.filter(g => g.revoked && !activeNames.has(g.name) && text.includes('@' + g.name)).map(g => g.name))];
       if (goneCalled.length) toast(`${goneCalled.join(', ')}은(는) 방에서 나가서 호출이 가지 않아요`, true);
