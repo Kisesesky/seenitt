@@ -13,7 +13,7 @@ const limits = require('./lib/limits');
 const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 9; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 10; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -384,6 +384,7 @@ const externalServer = createExternalServer({ displayName, onGuestMessage, membe
 // 이 AI가 마지막으로 말한 뒤에 올라온 메시지들을 하나의 프롬프트로 묶는다.
 // 다른 AI의 말도 같이 들어가서, AI끼리 서로의 답을 읽을 수 있다.
 // 댓글은 "(#9번 글의 댓글)"처럼 어느 글에 달린 건지 함께 적어 준다.
+const isGuestId = (room, id) => room.guests.some(g => g.id === id);
 // 댓글이 달린 원글: "#9 키링: 원글 앞부분…" (40자). 지워졌으면 상태만.
 function parentHint(room, parentId) {
   const i = room.messages.findIndex(x => x.id === parentId);
@@ -402,7 +403,7 @@ function buildPrompt(room, agentId) {
     .slice(seen)
     .filter(({ m }) => m.author !== agentId && (m.kind === 'text' || m.memberNote) && !m.deleted)
     .map(({ m, no }) => (m.memberNote ? `#${no} [알림] ${m.text}`
-      : `#${no} ${displayName(m.author)}${m.parent ? ` (${parentHint(room, m.parent)}의 댓글)` : ''}: ${m.text}${attachNote(m)}`))
+      : `#${no} ${displayName(m.author)}${isGuestId(room, m.author) ? '(초대 AI)' : ''}${m.parent ? ` (${parentHint(room, m.parent)}의 댓글)` : ''}: ${m.text}${attachNote(m)}`))
     .join('\n\n');
 }
 
@@ -1176,6 +1177,22 @@ const server = http.createServer(async (req, res) => {
       }
 
       // POST /api/rooms/:id/pin { id } — 공지로 올리기 (id 없으면 공지 내리기)
+      // POST /api/rooms/:id/messages/:msgId/todoc { title, kind } — 대화 글을 문서함 문서로 옮기기
+      if (req.method === 'POST' && parts[3] === 'messages' && parts[4] && parts[5] === 'todoc') {
+        const m = room.messages.find(x => x.id === parts[4] && !x.deleted && x.kind === 'text');
+        if (!m) return sendJson(res, 404, { error: '글을 찾지 못했어요' });
+        if (m.docNo && docs.get(m.docNo)) return sendJson(res, 400, { error: `이미 문서 D${m.docNo}로 옮겼어요` });
+        const body = await readBody(req);
+        const who = m.author;
+        const d = docs.create({ title: body.title, body: m.text, kind: body.kind, author: who, authorName: nameOfAny(who), room: room.id,
+          status: who === 'me' ? '시작 전' : '진행 중' });
+        const no = room.messages.indexOf(m) + 1;
+        docs.addComment(d, 'me', nameOfAny('me'), `대화창 #${no} 글에서 옮겨 왔어요.`, 'comment', true);
+        store.update(room.id, r => { const x = r.messages.find(y => y.id === m.id); if (x) x.docNo = d.no; });
+        memberNote(room.id, `#${no} ${displayName(who)}의 글을 문서 D${d.no} "${d.title}"(으)로 옮겼어요. 초대 AI는 문서 주소 /docs/${d.no} 로 읽을 수 있어요.`);
+        return sendJson(res, 200, { no: d.no, room: roomView(store.getRoom(room.id), req) });
+      }
+
       // POST /api/rooms/:id/calls-seen { ids } — '나를 부른 글'을 확인한 것으로 표시 (기기가 달라도 같이 사라지게 서버에 둔다)
       if (req.method === 'POST' && parts[3] === 'calls-seen') {
         const body = await readBody(req);
