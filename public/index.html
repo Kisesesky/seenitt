@@ -280,6 +280,12 @@
     background: var(--panel); font-size: 13px; cursor: pointer;
   }
   .pin-bar[hidden] { display: none; }
+  .calls-bar { display: flex; align-items: center; gap: 8px; padding: 7px 20px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .calls-bar[hidden] { display: none; }
+  .calls-bar b { color: var(--accent); }
+  .calls-bar .who { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+  .calls-bar button { border: 1px solid var(--line); background: none; color: var(--text); border-radius: 999px; padding: 3px 11px; font-size: 12.5px; white-space: nowrap; }
+  .calls-bar button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   .pin-bar b { flex: none; }
   .pin-bar .pin-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .pin-bar button { border: 0; background: none; color: var(--muted); font-size: 16px; padding: 0 2px; }
@@ -1129,6 +1135,7 @@
       <button type="button" data-view="collect"><i class="vt-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></i><em>모아 보기</em></button>
     </nav>
     <div class="pin-bar" id="pin-bar" hidden></div>
+    <div class="calls-bar" id="calls-bar" hidden></div>
     <div class="unread-bar" id="unread-bar" hidden></div>
     <div class="debate-bar" id="debate-bar" hidden></div>
     <div id="log"></div>
@@ -1594,6 +1601,7 @@
     renderThread();
     renderNotes();
     renderPin();
+    renderCalls();
     renderSaved();
     renderWork();
     renderViews();
@@ -2160,6 +2168,38 @@
   }
 
   // ── 공지 · 이동 · 저장 · 검색 · 정리 · 내보내기 ─────────────
+  // 안 읽은 호출: AI가 @나·@모두로 부른 글 중 아직 열어 보지 않은 것 (최근 3일). 확인 기록은 서버에 둬서 기기가 달라도 같다.
+  function unreadCalls() {
+    const seen = new Set(room.callsSeen || []);
+    const since = Date.now() - 3 * 86400000;
+    return room.messages.filter(m => mentionsMe(m) && !seen.has(m.id) && Date.parse(m.at) > since);
+  }
+  function renderCalls() {
+    const list = homeOn || docsOn ? [] : unreadCalls();
+    $('calls-bar').hidden = !list.length;
+    if (!list.length) return;
+    const first = list[0];
+    $('calls-bar').innerHTML = `<b>안 읽은 호출 ${list.length}</b><span class="who">${esc(nameOf(first.author))}: ${esc((first.text || '').replace(/\s+/g, ' ').slice(0, 60))}</span>
+      <button type="button" class="go" data-call="next">다음 보기</button><button type="button" data-call="all">모두 확인</button>`;
+  }
+  async function markCalls(ids) {
+    room.callsSeen = [...(room.callsSeen || []), ...ids];
+    renderCalls();
+    await postJson(`/api/rooms/${ROOM}/calls-seen`, { ids });
+  }
+  $('calls-bar').addEventListener('click', e => {
+    const b = e.target.closest('[data-call]');
+    if (!b) return;
+    const list = unreadCalls();
+    if (b.dataset.call === 'all') return markCalls(list.map(m => m.id));
+    const m = list[0];
+    if (!m) return;
+    if (view !== 'chat') setView('chat');
+    if (!room.messages.some(x => x.id === m.id && !x.deleted)) toast('그 글은 지워졌어요', true);
+    else jumpTo(m.id);
+    markCalls([m.id]);
+  });
+
   function renderPin() {
     const m = room.pinned && room.messages.find(x => x.id === room.pinned);
     $('pin-bar').hidden = !m;

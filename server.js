@@ -881,6 +881,7 @@ function roomView(room, req) {
     public: tunnel.info(),
     pinned: room.pinned || null,
     pins: room.pins || [],
+    callsSeen: room.callsSeen || [],
     lastMention: store.getSettings().lastMention || null,
     me: store.getSettings().me || {},
     rooms: roomsSummary(),
@@ -1146,6 +1147,18 @@ const server = http.createServer(async (req, res) => {
       }
 
       // POST /api/rooms/:id/pin { id } — 공지로 올리기 (id 없으면 공지 내리기)
+      // POST /api/rooms/:id/calls-seen { ids } — '나를 부른 글'을 확인한 것으로 표시 (기기가 달라도 같이 사라지게 서버에 둔다)
+      if (req.method === 'POST' && parts[3] === 'calls-seen') {
+        const body = await readBody(req);
+        const ids = (Array.isArray(body.ids) ? body.ids : [body.id]).filter(Boolean).map(String);
+        store.update(room.id, r => {
+          const set = new Set(r.callsSeen || []);
+          ids.forEach(id => set.add(id));
+          r.callsSeen = [...set].slice(-1000);
+        });
+        return sendJson(res, 200, roomView(store.getRoom(room.id), req));
+      }
+
       if (req.method === 'POST' && parts[3] === 'pin') {
         const body = await readBody(req);
         store.update(room.id, r => { r.pinned = r.messages.some(m => m.id === body.id && !m.deleted) ? body.id : null; });
