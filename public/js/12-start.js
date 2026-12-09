@@ -107,6 +107,8 @@ function syncHeadMenu() {
 $('head-more').addEventListener('click', e => {
   e.stopPropagation();
   syncHeadMenu();
+  const r = $('head-more').getBoundingClientRect();
+  Object.assign($('head-menu').style, { top: `${r.bottom + 4}px`, right: `${Math.max(8, innerWidth - r.right)}px` });
   $('head-menu').hidden = !$('head-menu').hidden;
 });
 $('head-menu').addEventListener('click', e => {

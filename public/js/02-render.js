@@ -11,7 +11,7 @@ function render(data) {
 
   const guests = activeGuests();
   const everyone = [...room.agents.map(a => a.id), ...guests.map(g => g.id)];
-  $('faces').innerHTML = everyone.map(id => appIcon(id) ? `<span class="tipw" data-tip="${esc(nameOf(id))}">${appIcon(id)}</span>` : charEl(id, null, nameOf(id))).join('');
+  $('faces').innerHTML = everyone.slice(0, 6).map(id => appIcon(id) ? `<span class="tipw" data-tip="${esc(nameOf(id))}">${appIcon(id)}</span>` : charEl(id, null, nameOf(id))).join('') + (everyone.length > 6 ? `<span class="more-n">+${everyone.length - 6}</span>` : '');
   $('count').textContent = `${everyone.length}명`;
 
   renderFriends(onMac);

@@ -1281,7 +1281,6 @@ select, #form, #thread-form, .note-form input, .note-form select, #modal-box inp
   body.rooms-open .left .rooms-side { display: flex; width: min(280px, 86vw); }
 }
 /* 2-2 헤더: 방 이름 + 인원 + 보기 탭(세그먼트) + ⋯ 메뉴 */
-header { position: relative; }
 .head-hide { display: none !important; }
 #head-more { margin-left: auto; }
 #head-more svg { width: 20px; height: 20px; }
@@ -1301,7 +1300,6 @@ header .view-tabs button { padding: 4px var(--sp-3); margin: 0; border: 0; borde
 header .view-tabs button.on { background: var(--bg); color: var(--text); }
 header .view-tabs .vt-ic { display: none; }
 header .view-tabs span { margin-left: 2px; }
-@media (max-width: 1100px) { header .faces, header .faces + .count { display: none; } }
 /* 띠는 한 줄만: 여럿이면 "알림 N" 칩으로 접기 */
 .banners { position: relative; flex: none; }
 .banners.folded > :not(.first):not(.banner-chip) { display: none; }
@@ -1365,12 +1363,7 @@ header .view-tabs span { margin-left: 2px; }
 .dpage { max-width: 720px; }
 @media (max-width: 1100px) { .board { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); scroll-snap-type: none; } }
 :root[data-scheme] .st[data-st] { background: none !important; }
-/* 3-4 댓글 드로어: 원글은 맨 위에 붙어 있고(길면 그 안에서 스크롤), 댓글만 아래로 흐른다 */
-#thread-log { padding-top: 0; }
-.thread-origin { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: var(--sp-3) 0 var(--sp-2); margin: 0 calc(-1 * var(--sp-4)); padding-left: var(--sp-4); padding-right: var(--sp-4);
-  max-height: 32vh; overflow-y: auto; border-bottom: 1px solid var(--line); flex: none; }
-.thread-origin .msg { margin: 0; }
-.thread-origin .msg-actions { display: none; }
+
 /* 3-5 모아 보기: 여백 넓은 사진·링크 격자 */
 body.view-mentions #threads-view .gallery { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-4); }
 .gallery figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
@@ -1385,3 +1378,38 @@ body.view-mentions #threads-view .gallery { grid-template-columns: repeat(auto-f
 .col[data-st="검토 중"] .col-head i { background: #e0a020; }
 .col[data-st="완료"] .col-head i { background: #2f9e5b; }
 .col[data-st="보류"] .col-head i { background: #c45555; }
+
+/* ── P0 화면 깨짐 (12/9 D20·과장 검토) ── */
+/* 1) 헤더만 가둔다. main은 overflow를 두지 않음 (@ 팝업·툴팁이 잘리지 않게) */
+main { min-width: 0; container-type: inline-size; container-name: center; }
+header { overflow: hidden; min-width: 0; }
+/* 2) 방 제목 한 줄 말줄임, 인원수는 안 줄어듦 */
+header h2 { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header .count { flex: none; white-space: nowrap; }
+header .view-tabs, #head-more, #friends-toggle, #rooms-toggle { flex: none; }
+/* 3) 얼굴은 6명까지 + "+N". 가운데 폭이 좁으면 얼굴 줄만 숨김 */
+header .faces { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.faces .more-n { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; margin-left: 4px; white-space: nowrap; }
+@container center (max-width: 560px) { header .faces { display: none; } }
+@container center (max-width: 470px) { header .view-tabs { display: none; } }
+/* 4) 오른쪽 패널은 가운데 위로 */
+.thread-side, .notes-side, .friends-side { position: relative; z-index: 3; }
+.head-menu { position: fixed; }
+/* 5) 댓글창 원글: 머리와 댓글 목록 사이의 고정 칸, 4줄까지 + 펼치기 */
+#thread-origin { flex: none; padding: var(--sp-2) var(--sp-4) var(--sp-2); border-bottom: 1px solid var(--line); background: var(--bg); }
+#thread-origin:empty { display: none; }
+#thread-origin .msg { margin: 0; padding: 2px var(--sp-3) 2px var(--sp-1); grid-template-columns: 48px minmax(0, 1fr); }
+#thread-origin .gutter .char { width: 32px; height: 32px; }
+#thread-origin .msg-actions, #thread-origin .more-btn { display: none; }
+#thread-origin.folded .bubble { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; max-height: none; }
+#thread-origin.folded .photos { display: none; }
+#thread-origin .origin-toggle { margin: 4px 0 0 52px; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: var(--fs-xs); font-weight: 600; padding: 0; cursor: pointer; }
+/* 6) 원글·댓글 좌우 줄 맞춤 */
+#thread-log .msg { margin: 0; }
+/* 7) 휴대폰 헤더: 노치 아래로 */
+@media (max-width: 760px) {
+  header { height: auto; min-height: 56px; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
+  .invite-box { padding-top: env(safe-area-inset-top); }
+}
+header .faces { flex: none; }
+#thread-origin:not(.folded) { max-height: 45dvh; overflow-y: auto; }

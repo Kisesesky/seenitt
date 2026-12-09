@@ -126,14 +126,27 @@ function renderThread() {
   const seenMap = (ui.threadSeen = ui.threadSeen || {})[ROOM] = threadSeen();
   const live = replies.filter(r => !r.deleted).length;
   if (seenMap[threadId] !== live) { seenMap[threadId] = live; saveUi(); viewKey = ''; }
-  $('thread-log').innerHTML = `<div class="thread-origin">${msgHtml(parent, { inThread: true })}</div>`
-    + `<div class="thread-divider">댓글 ${replies.filter(r => !r.deleted).length}개</div>`
+  // 원글은 댓글 목록 위 고정 칸에 (4줄까지, 펼치기). 스크롤은 댓글 목록 하나만
+  const longOrigin = (parent.text || '').split('\n').length > 4 || (parent.text || '').length > 160 || (parent.attachments || []).length;
+  $('thread-origin').classList.toggle('folded', !!longOrigin && !originOpen);
+  const hadOpen = expanded.has(parent.id); expanded.add(parent.id); // 원글 칸은 자기 '펼치기'로만 접는다
+  const originHtml = msgHtml(parent, { inThread: true });
+  if (!hadOpen) expanded.delete(parent.id);
+  $('thread-origin').innerHTML = originHtml
+    + (longOrigin ? `<button type="button" class="origin-toggle" data-origin-toggle>${originOpen ? '접기' : '펼치기'}</button>` : '');
+  $('thread-log').innerHTML = `<div class="thread-divider">댓글 ${replies.filter(r => !r.deleted).length}개</div>`
     + replies.map(r => msgHtml(r, { inThread: true })).join('');
   const thinking = room.agents.filter(a => a.status === 'thinking').map(a => a.name);
   $('thread-typing').innerHTML = thinking.length ? `<span class="dots"><i></i><i></i><i></i></span>${esc(thinking.join(', '))} 답하는 중` : '';
   if (grew && !keepScroll) $('thread-log').scrollTop = $('thread-log').scrollHeight;
 }
+let originOpen = false;
+$('thread-origin').addEventListener('click', e => {
+  if (!e.target.closest('[data-origin-toggle]')) return;
+  originOpen = !originOpen; threadKey = ''; renderThread();
+});
 function openThread(id) {
+  originOpen = false;
   document.body.classList.remove('notes-open');
   threadId = id;
   threadKey = '';
