@@ -49,6 +49,7 @@ const APPS = [
   { key: 'cue', name: '큐', aliases: ['cue'], look: { shape: 'star', color: 'blue' } },
   { key: 'keyling', name: '키링', aliases: ['keyling'], look: { shape: 'square', color: 'yellow' } },
   { key: 'gemini', name: '제미나이', aliases: ['gemini', '제미나이 앱'], look: { shape: 'triangle', color: 'blue' } },
+  { key: 'deepseek', name: '딥시크', aliases: ['deepseek', '딥시크'], look: { shape: 'circle', color: 'navy' } },
 ];
 // 이미 방에 같은 이름이 있으면 뒤에 숫자를 붙인다 (예: 맥의 제미나이가 있으면 '제미나이2')
 function uniqueName(base) {
