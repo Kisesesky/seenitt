@@ -536,4 +536,5 @@ $('font-size').addEventListener('click', e => {
   saveUi();
 });
 applyFontSize();
+applyTheme();
 syncFriendsToggle();

@@ -19,6 +19,54 @@ function saveUi() {
   } catch (_) {}
 }
 if (ui.friendsHidden) document.body.classList.add('friends-hidden');
+// ── 색 테마 (설정 › 화면) ── VS Code 기본 테마 색을 참고. sw: 미리보기 칸(바탕·옆판·강조)
+const THEMES = [
+  { key: 'auto', group: '기본', name: '시스템 설정 따라가기', desc: '라이트·다크 자동', sw: ['#ffffff', '#17181a', '#D9622B'] },
+  { key: 'seenit-light', group: '기본', name: 'SeenIt 라이트', sw: ['#ffffff', '#f5f5f3', '#D9622B'] },
+  { key: 'seenit-dark', group: '기본', name: 'SeenIt 다크', dark: true, sw: ['#17181a', '#1e1f22', '#F08A5D'] },
+  { key: 'light-modern', group: '라이트', name: 'Light Modern', desc: 'VS Code 기본', sw: ['#FFFFFF', '#F8F8F8', '#005FB8'] },
+  { key: 'light-plus', group: '라이트', name: 'Light+', sw: ['#FFFFFF', '#F3F3F3', '#007ACC'] },
+  { key: 'quiet-light', group: '라이트', name: 'Quiet Light', sw: ['#F5F5F5', '#ECECEC', '#705697'] },
+  { key: 'solarized-light', group: '라이트', name: 'Solarized Light', sw: ['#FDF6E3', '#EEE8D5', '#268BD2'] },
+  { key: 'dark-modern', group: '다크', name: 'Dark Modern', desc: 'VS Code 기본', dark: true, sw: ['#1F1F1F', '#181818', '#0078D4'] },
+  { key: 'dark-plus', group: '다크', name: 'Dark+', dark: true, sw: ['#1E1E1E', '#252526', '#007ACC'] },
+  { key: 'monokai', group: '다크', name: 'Monokai', dark: true, sw: ['#272822', '#1E1F1C', '#A6E22E'] },
+  { key: 'monokai-dimmed', group: '다크', name: 'Monokai Dimmed', dark: true, sw: ['#1E1E1E', '#272727', '#D08442'] },
+  { key: 'solarized-dark', group: '다크', name: 'Solarized Dark', dark: true, sw: ['#002B36', '#00212B', '#268BD2'] },
+  { key: 'abyss', group: '다크', name: 'Abyss', dark: true, sw: ['#000C18', '#060621', '#2B6FD6'] },
+  { key: 'kimbie-dark', group: '다크', name: 'Kimbie Dark', dark: true, sw: ['#221A0F', '#362712', '#F79A32'] },
+  { key: 'tomorrow-night-blue', group: '다크', name: 'Tomorrow Night Blue', dark: true, sw: ['#002451', '#001C40', '#BBDAFF'] },
+  { key: 'red', group: '다크', name: 'Red', dark: true, sw: ['#390000', '#330000', '#FF6666'] },
+  { key: 'hc-dark', group: '고대비', name: 'Dark High Contrast', dark: true, sw: ['#000000', '#000000', '#F38518'] },
+  { key: 'hc-light', group: '고대비', name: 'Light High Contrast', sw: ['#FFFFFF', '#FFFFFF', '#0F4A85'] },
+];
+const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const key = THEMES.some(t => t.key === ui.theme) ? ui.theme : 'auto';
+  const root = document.documentElement;
+  const th = THEMES.find(t => t.key === key);
+  if (key === 'auto') delete root.dataset.theme; else root.dataset.theme = key;
+  root.dataset.scheme = key === 'auto' ? (darkMedia.matches ? 'dark' : 'light') : (th.dark ? 'dark' : 'light');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = getComputedStyle(root).getPropertyValue('--bg').trim() || '#ffffff';
+  const box = document.getElementById('theme-list');
+  if (box) {
+    const groups = [...new Set(THEMES.map(t => t.group))];
+    box.innerHTML = groups.map(g => `<div class="theme-group">${g}</div><div class="theme-list">${THEMES.filter(t => t.group === g).map(t => `
+      <button type="button" class="theme-item ${t.key === key ? 'on' : ''}" data-theme-key="${t.key}">
+        <span class="theme-sw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>
+        <span>${t.name}${t.desc ? `<small>${t.desc}</small>` : ''}</span></button>`).join('')}</div>`).join('');
+  }
+}
+darkMedia.addEventListener('change', () => { if (!ui.theme || ui.theme === 'auto') applyTheme(); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-theme-key]');
+  if (!b) return;
+  ui.theme = b.dataset.themeKey;
+  saveUi();
+  applyTheme();
+});
+
 function applyFontSize() {
   document.documentElement.style.setProperty('--fs', (ui.fontSize || 15) + 'px');
   document.querySelectorAll('#font-size button').forEach(b => b.classList.toggle('on', Number(b.dataset.fs) === (ui.fontSize || 15)));

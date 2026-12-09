@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
+<script>
+  // 고른 색 테마를 화면이 그려지기 전에 먼저 적용 (깜빡임 방지). 자세한 건 js/01-core.js applyTheme
+  try {
+    var t = (JSON.parse(localStorage.getItem('ai-room-ui') || '{}').theme) || 'auto';
+    var darkKeys = ['seenit-dark','dark-modern','dark-plus','monokai','monokai-dimmed','solarized-dark','abyss','kimbie-dark','tomorrow-night-blue','red','hc-dark'];
+    if (t !== 'auto') document.documentElement.dataset.theme = t;
+    document.documentElement.dataset.scheme = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : (darkKeys.indexOf(t) >= 0 ? 'dark' : 'light');
+  } catch (e) {}
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -78,7 +87,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></svg>
       </button>
       <button type="button" class="friends-toggle" id="settings-btn" title="설정" style="margin-left:0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2L5.5 5.5"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
       <button type="button" class="friends-toggle" id="friends-toggle" title="친구 목록 접기/펼치기" style="margin-left:0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg>
@@ -273,7 +282,12 @@
       </section>
       </div>
       <div class="set-cat" data-cat="view" hidden>
-        <div class="set-pane-head"><div><h4>화면</h4><p class="muted">글자 크기</p></div></div>
+        <div class="set-pane-head"><div><h4>화면</h4><p class="muted">색 테마 · 글자 크기</p></div></div>
+      <section class="set-sec">
+        <div class="set-title">색 테마</div>
+        <div id="theme-list"></div>
+        <div class="muted" style="font-size:12px">VS Code 기본 테마 색을 참고했어요. 이 기기에만 저장돼요 (맥·휴대폰 따로).</div>
+      </section>
       <section class="set-sec">
         <div class="set-title">글자 크기</div>
         <div class="seg" id="font-size">
