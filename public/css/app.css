@@ -905,6 +905,11 @@ body.docs .friends-side, body.docs .thread-side, body.docs .notes-side { display
 .team-prog span[data-s="취합"] { border-color: #f0b46b; color: #b5630d; }
 /* 이름 옆 직급·팀 배지 (팀마다 옅은 색, 팀 없으면 회색) */
 .team-badge { display: inline-block; font-size: var(--fs-xs); font-weight: 600; padding: 0 7px; border-radius: var(--r-full); margin-left: 6px; line-height: 18px; background: var(--soft); color: var(--muted); }
+.team-badge.owner { display: inline-flex; align-items: center; gap: 3px; background: var(--soft); color: var(--muted); }
+.crown { width: 14px; height: 14px; flex: none; vertical-align: -2px; fill: #F5B301; stroke: #C98A00; }
+.crown path:last-child { fill: none; }
+:root[data-scheme="dark"] .crown { fill: #FFC93C; stroke: #E0A800; }
+.chain span .crown { margin-right: 3px; }
 .team-badge[data-c="0"] { background: #e9ecf1; color: #4d5868; }
 .team-badge[data-c="1"] { background: #e8efea; color: #4a6352; }
 .team-badge[data-c="2"] { background: #f0ece4; color: #6b5d45; }

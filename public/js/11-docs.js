@@ -154,7 +154,7 @@ function chainHtml(x) {
   const start = Math.max(x.author === 'me' ? 0 : (docMemberLook(x.author).rank || 1), x.assignee ? (docMemberLook(x.assignee).rank || 1) : 0);
   const steps = routeSteps(x.route, start, has);
   const cur = x.status === '검토 중' ? x.stage : x.status === '완료' ? 6 : 0;
-  return `<span class="chain"><span class="done">${esc(x.authorName)}</span>${steps.map(r => `<em>›</em><span class="${r === cur ? 'now' : cur > r ? 'done' : ''}">${RANK_NAMES[r]}</span>`).join('')}</span>`;
+  return `<span class="chain"><span class="done">${esc(x.authorName)}</span>${steps.map(r => `<em>›</em><span class="${r === cur ? 'now' : cur > r ? 'done' : ''}">${r === 5 ? CROWN : ''}${RANK_NAMES[r]}</span>`).join('')}</span>`;
 }
 function memberOptions(sel) {
   return `<option value="">비어 있음</option>` + docsData.members.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)} (${RANK_NAMES[m.rank]})</option>`).join('');
@@ -192,7 +192,7 @@ function drawDoc(x) {
   const props = `<dl class="props">
     <dt>상태</dt><dd>${ed ? `<select id="df-status">${docsData.statuses.map(k => `<option ${k === x.status ? 'selected' : ''}>${k}</option>`).join('')}</select>` : stPill(x.status)}</dd>
     <dt>결재</dt><dd>${ed ? routePicker(x.route) : chainHtml(x)}</dd>
-    <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}</dd>
+    <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}${x.author === 'me' ? ownerBadge() : ''}</dd>
     <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee || (x.author !== 'me' ? x.author : null))}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}` : x.author !== 'me' ? `${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}` : '<span class="muted">비어 있음</span>')}</dd>
     <dt>종류</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
     ${x.source ? `<dt>원글</dt><dd><button type="button" class="doc-link" data-dact="source">#${x.source.no} 대화 글로 가기</button></dd>` : ''}
@@ -357,7 +357,7 @@ function roleIcon(m) {
 async function openRoles() {
   const r = await fetch('/api/roles'); const data = await r.json();
   const list = data.members.slice().sort((a, b) => b.rank - a.rank || (b.native - a.native) || a.name.localeCompare(b.name, 'ko'));
-  let html = '', last = 0;
+  let html = `<div class="role-group">대표</div><div class="role-row"><span class="role-ini">나</span><span>${esc((room && room.me && room.me.name) || '나')} ${ownerBadge()}</span><span></span><span class="muted" style="font-size:12px">방 주인</span></div>`, last = 0;
   for (const m of list) {
     if (m.rank !== last) { html += `<div class="role-group">${RANK_NAMES[m.rank]}</div>`; last = m.rank; }
     html += `<div class="role-row">${roleIcon(m)}<span>${esc(m.name)}${m.native ? ' <span class="muted" style="font-size:12px">· 내 맥</span>' : ''}</span>

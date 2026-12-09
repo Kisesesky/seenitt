@@ -173,7 +173,7 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
 
 
 // ── 문서함 결재 흐름 · 멤버/마감/승인 안내 → lib/room-flow.js ──
-const { allMembers, memberIds, ga, nameOfAny, announceDoc, docMentions, runDocCommands, docsNote, members, membersNote, APPROVAL, approvalText } =
+const { allMembers, memberIds, ga, nameOfAny, announceDoc, docMentions, runDocCommands, docsNote, members, membersNote, APPROVAL, approvalText, deadlineStatus } =
   require('./lib/room-flow')({ store, docs, agents, notify, displayName, askAgent, systemNote });
 const docsApi = require('./lib/docs-api')({ askAgent, docs, readBody, store, systemNote, nameOfAny, allMembers, announceDoc, docMentions, memberIds, ga, sendJson });
 const roomMessages = require('./lib/room-messages')({ APPROVAL, REACTIONS, UPLOAD_DIR, approvalText, crypto, displayName, docs, fs, memberNote, nameOfAny, path, postAsMe, readBody, roomView, sendJson, status, store, systemNote });
@@ -203,7 +203,7 @@ function buildPrompt(room, agentId) {
     .slice(seen)
     .filter(({ m }) => m.author !== agentId && (m.kind === 'text' || m.memberNote) && !m.deleted)
     .map(({ m, no }) => (m.memberNote ? `#${no} [알림] ${m.text}`
-      : `#${no} ${displayName(m.author)}${isGuestId(room, m.author) ? '(초대 AI)' : ''}${m.parent ? ` (${parentHint(room, m.parent)}의 댓글)` : ''}: ${m.text}${attachNote(m)}`))
+      : `#${no} ${m.author === 'me' ? '나(대표)' : displayName(m.author)}${isGuestId(room, m.author) ? '(초대 AI)' : ''}${m.parent ? ` (${parentHint(room, m.parent)}의 댓글)` : ''}: ${m.text}${attachNote(m)}`))
     .join('\n\n');
 }
 
@@ -751,6 +751,8 @@ function roomView(room, req) {
     pinned: room.pinned || null,
     pins: room.pins || [],
     callsSeen: room.callsSeen || [],
+    // 마감 있는 글의 제출 현황 (화면과 AI가 같은 계산을 쓰도록 서버에서 한 번만 센다)
+    deadlines: Object.fromEntries(room.messages.map(m => [m.id, deadlineStatus(room, m, members(room).now)]).filter(([, d]) => d && d.called.length)),
     ranks: Object.fromEntries([...room.agents, ...room.guests.map(g => g.id)].map(id => [id, { rank: docs.RANKS[docs.roleOf(id)], team: docs.teamOf(id) }])),
     lastMention: store.getSettings().lastMention || null,
     me: store.getSettings().me || {},
@@ -1007,6 +1009,48 @@ const ALIVE_FILE = path.join(__dirname, 'data', 'alive.json');
   beat();
   setInterval(beat, 60000).unref();
 })();
+
+// ── 마감 자동 알림 ── [마감 N분] 글에 서버가 댓글을 단다: 5분 전 독촉(안 낸 사람만 부름), 마감 때 결과(보고 받는 사람도 부름),
+// 마감 전에 다 내면 '모두 제출했어요' 한 번. 글마다 보낸 기록(m.dl)을 남겨서 서버를 다시 켜도 다시 안 나간다.
+function deadlineComment(roomId, parentId, text, wakeNames) {
+  store.update(roomId, r => {
+    const msg = store.newMessage('system', text, 'system');
+    msg.parent = parentId; msg.memberNote = true; // AI 읽기에도 보이게
+    r.messages.push(msg);
+  });
+  const room = store.getRoom(roomId);
+  if (!room) return;
+  // 부른 맥 AI는 바로 깨운다 (마감 한 건당 독촉 1번·결과 1번만이라 반복 없음)
+  for (const id of room.agents) if (wakeNames.includes(displayName(id))) askAgent(roomId, id, '', { parent: parentId, fromAi: true });
+}
+function checkDeadlines() {
+  const t = Date.now();
+  for (const room of store.listRooms()) {
+    const now = members(room).now;
+    for (const m of room.messages) {
+      const d = deadlineStatus(room, m, now);
+      if (!d || !d.called.length) continue;
+      const dl = m.dl || {};
+      if (dl.result) continue;
+      const mark = patch => store.update(room.id, r => { const x = r.messages.find(y => y.id === m.id); if (x) x.dl = { ...(x.dl || {}), ...patch }; });
+      const total = d.called.length, got = total - d.missing.length;
+      const at = d.missing.map(n => '@' + n).join(' ');
+      if (t > d.dueAt + 30 * 60000) { mark({ result: true, quiet: true }); continue; } // 오래전에 지난 마감은 조용히 넘긴다
+      if (!d.missing.length) {
+        mark({ result: true });
+        deadlineComment(room.id, m.id, t < d.dueAt ? `모두 제출했어요 (${got}/${total}).` : `마감됐어요. 모두 제출했어요 (${got}/${total}).`, []);
+      } else if (t >= d.dueAt) {
+        mark({ result: true });
+        const report = d.reportTo.filter(n => !d.missing.includes(n));
+        deadlineComment(room.id, m.id, `마감됐어요. 미제출: ${at} (${got}/${total})${report.length ? ` · 보고: ${report.map(n => '@' + n).join(' ')}` : ''}`, [...d.missing, ...report]);
+      } else if (t >= d.dueAt - 5 * 60000 && !dl.warn) {
+        mark({ warn: true });
+        deadlineComment(room.id, m.id, `마감 5분 전이에요. 아직 안 낸 사람: ${at}`, d.missing);
+      }
+    }
+  }
+}
+setInterval(checkDeadlines, 20000).unref();
 
 // 다시 켜기 요청: data/restart-request 파일이 생기면 서버를 껐다가 start.command가 다시 켠다 (종료 코드 75).
 // AI가 답하는 중이면 끝날 때까지 기다린다 (최대 3분).

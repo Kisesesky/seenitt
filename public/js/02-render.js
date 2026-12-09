@@ -39,6 +39,9 @@ function render(data) {
 }
 
 // ── 메시지 그리기 ─────────────────────────────────────
+// 방 주인 배지: 노란 왕관(Lucide Crown, ISC 라이선스) + '대표'
+const CROWN = '<svg class="crown" viewBox="0 0 24 24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14" fill="none"/></svg>';
+const ownerBadge = () => `<span class="team-badge owner">${CROWN}대표</span>`;
 const ICON = {
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 5.5l3 3L8 19H5v-3z"/><path d="M13.5 7.5l3 3"/></svg>',
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg>',
@@ -154,7 +157,7 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
   const gutter = cont
     ? `<span class="htime">${time(m.at)}</span>`
     : (me ? myAvatar(' data-me-profile role="button" title="내 프로필"') : charEl(m.author));
-  const who = cont ? '' : `<div class="who"><b style="color:${me ? 'var(--text)' : colorOf(m.author)}">${esc(nameOf(m.author))}</b>${me ? '' : teamBadge(m.author)}${err ? '<span class="err-tag">오류</span>' : ''}<span class="ts">${dayTime(m.at)}</span>${m.pasted ? '<span class="ts" title="방 주인이 대신 붙여넣은 글">· 붙여넣음</span>' : ''}${m.editedAt ? `<span class="ts" title="${esc(dayTime(m.editedAt))}에 고침">· 수정됨</span>` : ''}${(room.pins || []).includes(m.id) ? `<span class="pinned-tag">${ICON.pin}고정됨</span>` : ''}</div>`;
+  const who = cont ? '' : `<div class="who"><b style="color:${me ? 'var(--text)' : colorOf(m.author)}">${esc(nameOf(m.author))}</b>${me ? ownerBadge() : teamBadge(m.author)}${err ? '<span class="err-tag">오류</span>' : ''}<span class="ts">${dayTime(m.at)}</span>${m.pasted ? '<span class="ts" title="방 주인이 대신 붙여넣은 글">· 붙여넣음</span>' : ''}${m.editedAt ? `<span class="ts" title="${esc(dayTime(m.editedAt))}에 고침">· 수정됨</span>` : ''}${(room.pins || []).includes(m.id) ? `<span class="pinned-tag">${ICON.pin}고정됨</span>` : ''}</div>`;
   const tint = err ? 'var(--error)' : me ? 'var(--accent)' : colorOf(m.author);
   return `<div class="msg${me ? ' mine' : ''}${err ? ' error' : ''}${grp}" data-mid="${m.id}" style="--tint:${tint}">${actions}<div class="gutter">${gutter}</div>
     <div class="msg-body">${who}${body}${extras}</div></div>`;
@@ -187,10 +190,11 @@ function deadlineHtml(m) {
   const hitName = n => toks.some(t => nameHit(t, n));
   const groups = callGroups().filter(g => hitName(g.name));
   const inGroup = new Set(groups.flatMap(g => g.members.map(id => nameOf(id))));
-  const called = ['모두', 'all', 'everyone'].some(hitName) ? all : all.filter(n => hitName(n) || inGroup.has(n));
+  const sd = room.deadlines && room.deadlines[m.id]; // 서버가 센 제출 현황 (댓글 + #번호를 적은 글 + 올린 문서)
+  const called = sd ? sd.called : ['모두', 'all', 'everyone'].some(hitName) ? all : all.filter(n => hitName(n) || inGroup.has(n));
   if (!called.length) return '';
   const done = new Set(room.messages.filter(r => r.parent === m.id && !r.deleted).map(r => nameOf(r.author)));
-  const missing = called.filter(n => !done.has(n));
+  const missing = sd ? sd.missing : called.filter(n => !done.has(n));
   const due = Date.parse(m.at) + Number(hit[1]) * 60000;
   const left = Math.round((due - Date.now()) / 60000);
   const at = new Date(due).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
