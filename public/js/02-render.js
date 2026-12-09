@@ -43,6 +43,7 @@ function render(data) {
 const CROWN = '<svg class="crown" viewBox="0 0 24 24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14" fill="none"/></svg>';
 const ownerBadge = () => `<span class="team-badge owner">${CROWN}대표</span>`;
 const ICON = {
+  poll: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 19V11M12 19V5M19 19v-5"/></svg>',
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 5.5l3 3L8 19H5v-3z"/><path d="M13.5 7.5l3 3"/></svg>',
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg>',
   reply: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
@@ -85,7 +86,10 @@ function withMentions(text, mid) {
 }
 function docLinks(html, mid) {
   if (!mid) return html;
-  return html.replace(/(^|[\s(\[·,"'])D(\d{1,4})(?![\w가-힣])/g, (all, pre, no) => `${pre}<button type="button" class="doc-link" data-act="open-doc" data-id="${mid}" data-no="${no}">D${no}</button>`);
+  html = html.replace(/(^|[\s(\[·,"'])D(\d{1,4})(?![\w가-힣])/g, (all, pre, no) => `${pre}<button type="button" class="doc-link" data-act="open-doc" data-id="${mid}" data-no="${no}">D${no}</button>`);
+  // #12 → 그 글로 이동 (숫자는 실제 있는 글 번호만)
+  return html.replace(/(^|[\s(\[·,"'])#(\d{1,5})(?![\w가-힣])/g, (all, pre, no) => room && room.messages[no - 1]
+    ? `${pre}<button type="button" class="doc-link msg-link" data-act="jump-no" data-id="${mid}" data-no="${no}">#${no}</button>` : all);
 }
 
 // 누가 어디까지 읽었는지: 각 AI가 마지막으로 읽은 원글 아래에 얼굴을 붙인다.
@@ -122,8 +126,10 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
   const err = m.kind === 'error';
   const photos = !m.deleted && m.attachments && m.attachments.length
     ? `<div class="photos">${m.attachments.map(f => `<a href="/uploads/${f}" target="_blank" rel="noopener"><img src="/uploads/${f}" alt="사진" loading="lazy"></a>`).join('')}</div>` : '';
+  const poll = pollOf(m);
   const body = m.deleted
     ? '<div class="bubble deleted">삭제된 메시지예요</div>'
+    : poll ? pollHtml(m, poll) + photos
     : (m.text ? (isLong(m.text, m.author) && !expanded.has(m.id)
         ? `<div class="bubble clamp">${withMentions(m.text, m.id)}</div><button type="button" class="more-btn" data-act="expand" data-id="${m.id}">모두 보기 <span>(${m.text.split('\n').length}줄 · ${m.text.length.toLocaleString()}자)</span></button>`
         : `<div class="bubble">${withMentions(m.text, m.id)}</div>${isLong(m.text, m.author) ? `<button type="button" class="more-btn" data-act="collapse" data-id="${m.id}">접기</button>` : ''}`)
@@ -252,7 +258,7 @@ function isLong(text, author) { return author !== 'me' && (text.length > LONG_CH
 let logKey = '';
 function renderLog() {
   const readers = readersByMessage();
-  const key = JSON.stringify([room.messages.map(m => [m.id, m.deleted, m.reactions, m.saved, m.approval, m.editedAt, m.docNo]), room.pinned, room.pins, room.me, readers, [...expanded], room.guests.map(g => g.look), room.agents.map(a => a.look),
+  const key = JSON.stringify([room.messages.map(m => [m.id, m.deleted, m.reactions, m.saved, m.approval, m.editedAt, m.docNo, m.votes]), room.pinned, room.pins, room.me, readers, [...expanded], room.guests.map(g => g.look), room.agents.map(a => a.look),
     room.messages.some(m => /\[마감\s*\d/.test(m.text || '')) ? Math.floor(Date.now() / 60000) : 0]); // 마감 글이 있으면 1분마다 다시 그림
   if (key === logKey) return;
   const first = logKey === '';
@@ -282,4 +288,17 @@ function renderLog() {
   const grew = room.messages.length !== lastCount;
   if (!keepScroll && (first || (grew && nearBottom))) log.scrollTop = log.scrollHeight;
   lastCount = room.messages.length;
+}
+
+// 투표 글: 질문 + 항목 버튼(누르면 내 표), 막대와 고른 사람 얼굴
+function pollHtml(m, poll) {
+  const rows = pollVotes(m, poll);
+  const total = rows.reduce((n, r) => n + r.who.length, 0);
+  return `<div class="bubble poll"><div class="poll-q">${ICON.poll || ''}<b>${esc(poll.question)}</b></div>
+    ${rows.map((r, i) => `<button type="button" class="poll-opt ${r.who.includes('me') ? 'on' : ''}" data-act="vote" data-id="${m.id}" data-opt="${esc(r.opt)}">
+      <span class="poll-bar" style="width:${total ? Math.round(r.who.length / total * 100) : 0}%"></span>
+      <span class="poll-label">${i + 1}. ${esc(r.opt)}</span>
+      <span class="poll-who">${r.who.map(id => id === 'me' ? '<span class="role-ini">나</span>' : charEl(id, null, nameOf(id))).join('')}<b>${r.who.length}</b></span>
+    </button>`).join('')}
+    <div class="poll-foot muted">${total}명 참여 · AI는 "[투표 #${noOf(m.id)}] 항목"으로 답해요</div></div>`;
 }

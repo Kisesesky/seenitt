@@ -135,6 +135,12 @@ async function onMessageAction(e) {
   const m = room.messages.find(x => x.id === t.dataset.id);
   if (!m) return;
   const act = t.dataset.act;
+  if (act === 'jump-no') { const x = room.messages[Number(t.dataset.no) - 1]; if (x) jumpTo(x.id); return; }
+  if (act === 'vote') {
+    const res = await postJson(`/api/rooms/${ROOM}/messages/${m.id}/vote`, { option: t.dataset.opt });
+    if (res.error) return toast(res.error, true);
+    return render(res);
+  }
   if (act === 'reply') return openThread(m.parent || m.id);
   if (act === 'react') return openEmoji(t, m.id);
   if (act === 'expand' || act === 'collapse') {
