@@ -315,10 +315,7 @@ $('doc-page').addEventListener('click', async e => {
     if (!note()) { $('dc-text').focus(); $('dc-text').scrollIntoView({ block: 'center' }); return toast('무엇을 고칠지 댓글 칸에 적고 다시 눌러 주세요', true); }
     doc = await docAct(no, 'changes', { note: note() }); if (doc) toast('수정을 요청했어요');
   }
-  else if (act === 'reject') {
-    if (!note()) { $('dc-text').focus(); $('dc-text').scrollIntoView({ block: 'center' }); return toast('기각 사유를 댓글 칸에 적고 다시 눌러 주세요', true); }
-    doc = await docAct(no, 'reject', { note: note() }); if (doc) toast('기각했어요');
-  }
+  else if (act === 'reject') { return rejectModal(no); }
   else if (act === 'reopen') { doc = await docAct(no, 'reopen', {}); if (doc) toast('다시 진행으로 돌렸어요'); }
   else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
   else if (act === 'comment') { if (!note()) return; doc = await docAct(no, 'comment', { text: note() }); }
@@ -610,4 +607,24 @@ function withdrawnModal() {
     toast(`D${b.dataset.restore}을(를) 되살렸어요`);
     closeModal(); docsData = null; openDocs();
   }));
+}
+
+// 기각: 창에서 사유를 받는다 (댓글 칸과 섞이지 않게). 사유는 문서 댓글 '기각 사유: …'로 남는다
+function rejectModal(no) {
+  openModal(`<h4>D${no} 기각</h4>
+    <p class="muted" style="font-size:13px">기각하면 이 문서는 닫히고 다시 제출할 수 없어요. 나중에 [다시 진행]으로 되살릴 수 있어요.</p>
+    <textarea id="reject-why" rows="4" maxlength="500" placeholder="기각 사유 (꼭 적어 주세요)"></textarea>
+    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">취소</button><button type="button" class="danger-btn" id="reject-ok" disabled>기각하기</button></div>`);
+  const why = $('reject-why'), ok = $('reject-ok');
+  why.focus();
+  why.addEventListener('input', () => { ok.disabled = !why.value.trim(); });
+  why.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ok.disabled) ok.click(); });
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    const doc = await docAct(no, 'reject', { note: why.value.trim() });
+    if (!doc) { ok.disabled = false; return; }
+    closeModal();
+    toast('기각했어요');
+    openDocAt = doc.updatedAt; drawDoc(doc);
+  });
 }
