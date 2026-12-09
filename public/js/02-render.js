@@ -1,0 +1,236 @@
+// ── 그리기 ──────────────────────────────────────────────
+function render(data) {
+  room = data;
+  const onMac = room.viewer === 'mac';
+  $('room-name').textContent = room.name;
+  document.title = `${room.name} · SeenIt`;
+  if (document.activeElement !== $('rename-room')) $('rename-room').value = room.name;
+  $('phone-panel').hidden = !onMac;
+  document.querySelector('.set-nav [data-cat="phone"]').hidden = !onMac;
+  $('invite-toggle').hidden = !onMac;
+
+  const guests = activeGuests();
+  const everyone = [...room.agents.map(a => a.id), ...guests.map(g => g.id)];
+  $('faces').innerHTML = everyone.map(id => appIcon(id) ? `<span class="tipw" data-tip="${esc(nameOf(id))}">${appIcon(id)}</span>` : charEl(id, null, nameOf(id))).join('');
+  $('count').textContent = `${everyone.length}명`;
+
+  renderFriends(onMac);
+  renderToolbar();
+  if (onMac) { renderPublic(); renderPhone(); }
+
+  const thinking = room.agents.filter(a => a.status === 'thinking').map(a => a.name);
+  $('typing').innerHTML = thinking.length ? `<span class="dots"><i></i><i></i><i></i></span>${esc(thinking.join(', '))} 답하는 중` : '';
+
+  renderRooms(room.rooms);
+  drawUnreadBar();
+  checkMention(room.lastMention);
+  renderMeRow();
+  $('pins-count').textContent = (room.pins || []).filter(id => room.messages.some(m => m.id === id && !m.deleted)).length || '';
+  if (!$('pins-pop').hidden) drawPins();
+
+  renderLog();
+  renderThread();
+  renderNotes();
+  renderPin();
+  renderCalls();
+  renderSaved();
+  renderWork();
+  renderViews();
+}
+
+// ── 메시지 그리기 ─────────────────────────────────────
+const ICON = {
+  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg>',
+  reply: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+  smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9.5 9.5h.01M14.5 9.5h.01" stroke-width="2.4"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9.5L12 4l7 5.5v1H5z"/><path d="M12 10.5V20"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6.5 4h11v16l-5.5-4-5.5 4z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>',
+};
+const REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '✅'];
+let threadId = null; // 열려 있는 댓글 스레드의 원글 id
+
+const myName = () => (room && room.me && room.me.name) || '나';
+function myAvatar(extra = '') {
+  const me = (room && room.me) || {};
+  if (me.photo) return `<span class="char me-photo"${extra}><img class="photo" src="/avatars/${me.photo}" alt=""></span>`;
+  if (me.look) return `<span class="char"${extra}>${charSvg(me.look)}</span>`;
+  return `<span class="char me-av"${extra} aria-hidden="true">나</span>`;
+}
+function nameOf(id) {
+  if (id === 'me') return myName();
+  if (id === 'gemini-api') return '제미나이(API)'; // 예전에 잠깐 쓰던 API 제미나이의 글
+  const m = [...room.agents, ...room.guests].find(x => x.id === id);
+  return m ? m.name : id;
+}
+function noOf(id) { return room.messages.findIndex(m => m.id === id) + 1; }
+
+// @이름 을 파란 굵은 글씨로
+function withMentions(text) {
+  const names = [...room.agents, ...room.guests.filter(g => !g.revoked)].map(m => m.name).concat('모두', callGroups().map(g => g.name))
+    .sort((a, b) => b.length - a.length)
+    .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // 링크는 눌러서 열 수 있게 (주소 안의 @는 멘션으로 바꾸지 않음)
+  const parts = esc(text).split(/(https?:\/\/[^\s<>"')\]]+)/g);
+  const re = names.length ? new RegExp(`@(${names.map(esc).concat('나').join('|')})`, 'g') : null;
+  return parts.map((p, i) => i % 2
+    ? `<a class="link" href="${p}" target="_blank" rel="noopener">${p}</a>`
+    : (re ? p.replace(re, '<span class="mention">@$1</span>') : p)).join('');
+}
+
+// 누가 어디까지 읽었는지: 각 AI가 마지막으로 읽은 원글 아래에 얼굴을 붙인다.
+let readUpto = {}; // 친구별로 몇 번째 글까지 읽었는지
+// 이 글을 아직 안 읽은 친구들 (글쓴이 빼고)
+function unreadOf(m) {
+  const i = room.messages.indexOf(m);
+  return Object.keys(readUpto).filter(id => id !== m.author && readUpto[id] <= i);
+}
+function readersByMessage() {
+  const out = {};
+  const members = [...room.agents.map(a => ({ id: a.id, seen: a.seen })), ...activeGuests().map(g => ({ id: g.id, seen: g.seen }))];
+  readUpto = {};
+  for (const mb of members) {
+    let upto = mb.seen || 0;
+    room.messages.forEach((m, i) => { if (m.author === mb.id) upto = Math.max(upto, i + 1); });
+    readUpto[mb.id] = upto;
+    for (let i = upto - 1; i >= 0; i--) {
+      const m = room.messages[i];
+      if (!m.parent && m.kind !== 'system' && m.author !== mb.id) { (out[m.id] = out[m.id] || []).push(mb.id); break; }
+    }
+  }
+  return out;
+}
+
+function isLastTop(m) {
+  const top = room.messages.filter(x => !x.parent && x.kind !== 'system' && !x.deleted);
+  return top[top.length - 1] === m;
+}
+function msgHtml(m, { inThread = false, readers = [], cont = false, last = true } = {}) {
+  if (m.kind === 'system') return `<div class="note">${esc(m.text)}</div>`;
+  const grp = (cont ? ' cont' : '') + (last ? ' last' : '');
+  const me = m.author === 'me';
+  const err = m.kind === 'error';
+  const photos = !m.deleted && m.attachments && m.attachments.length
+    ? `<div class="photos">${m.attachments.map(f => `<a href="/uploads/${f}" target="_blank" rel="noopener"><img src="/uploads/${f}" alt="사진" loading="lazy"></a>`).join('')}</div>` : '';
+  const body = m.deleted
+    ? '<div class="bubble deleted">삭제된 메시지예요</div>'
+    : (m.text ? (isLong(m.text) && !expanded.has(m.id)
+        ? `<div class="bubble clamp">${withMentions(m.text)}</div><button type="button" class="more-btn" data-act="expand" data-id="${m.id}">모두 보기 <span>(${m.text.split('\n').length}줄 · ${m.text.length.toLocaleString()}자)</span></button>`
+        : `<div class="bubble">${withMentions(m.text)}</div>${isLong(m.text) ? `<button type="button" class="more-btn" data-act="collapse" data-id="${m.id}">접기</button>` : ''}`)
+      : '') + photos;
+  const actions = m.deleted ? '' : `<div class="msg-actions">
+      ${inThread ? '' : `<button type="button" class="act-label" data-act="reply" data-id="${m.id}" title="댓글 달기">${ICON.reply}<span>댓글</span></button>`}
+      <button type="button" data-act="react" data-id="${m.id}" title="이모지">${ICON.smile}</button>
+      <button type="button" data-act="copy" data-id="${m.id}" title="복사">${ICON.copy}</button>
+      <button type="button" data-act="save" data-id="${m.id}" title="${m.saved ? '저장 빼기' : '저장'}" ${m.saved ? 'class="saved-mark"' : ''}>${ICON.save}</button>
+      ${m.kind === 'text' && m.text && !m.docNo && m.author !== 'system' ? `<button type="button" data-act="todoc" data-id="${m.id}" title="문서로 옮기기">${ICON.doc}</button>` : ''}
+      <button type="button" data-act="pins" data-id="${m.id}" title="${(room.pins || []).includes(m.id) ? '고정 해제' : '고정하기'}" ${(room.pins || []).includes(m.id) ? 'class="saved-mark"' : ''}>${ICON.pin}</button>
+      <button type="button" data-act="delete" data-id="${m.id}" title="삭제">${ICON.trash}</button>
+      <span class="msg-no">#${noOf(m.id)}</span>
+    </div>`;
+  const reactions = Object.entries(m.reactions || {}).map(([e, who]) =>
+    `<button type="button" class="reaction ${who.includes('me') ? 'on' : ''}" data-act="toggle-react" data-id="${m.id}" data-emoji="${e}">${e} ${who.length}</button>`).join('');
+  const replies = inThread ? [] : room.messages.filter(x => x.parent === m.id && !x.deleted && x.kind !== 'gone');
+  const thread = replies.length ? `<button type="button" class="thread-sum" data-act="reply" data-id="${m.id}">
+      <span class="faces">${[...new Set(replies.map(r => r.author))].slice(0, 3).map(a => a === 'me' ? '' : charEl(a, null, nameOf(a))).join('')}</span>
+      <b>댓글 ${replies.length}개</b><span class="muted">· ${time(replies[replies.length - 1].at)}</span></button>` : '';
+  // 읽은 친구 얼굴 + 끝에 안 읽은 인원 수 (마지막 글에는 늘 표시)
+  const unread = !inThread && (readers.length || isLastTop(m)) ? unreadOf(m) : [];
+  const read = readers.length || unread.length ? `<div class="readers">
+      ${readers.length ? '<span class="muted">읽음</span>' : ''}${readers.map(id => charEl(id, null, nameOf(id))).join('')}
+      ${unread.length ? `<span class="unread-n" data-tip="안 읽음: ${esc(unread.map(nameOf).join(', '))}">${unread.length}</span>` : ''}</div>` : '';
+  const docChip = m.docNo ? `<button type="button" class="doc-chip" data-act="open-doc" data-id="${m.id}" data-no="${m.docNo}">${ICON.doc}문서 D${m.docNo}로 옮김</button>` : '';
+  const extras = docChip + (reactions ? `<div class="reactions">${reactions}</div>` : '') + approvalHtml(m) + (inThread ? '' : deadlineHtml(m)) + thread + read;
+
+  // 디스코드식: 모두 왼쪽 정렬. 이어 쓴 글은 얼굴·이름 없이, 마우스를 올리면 왼쪽에 시간
+  const gutter = cont
+    ? `<span class="htime">${time(m.at)}</span>`
+    : (me ? myAvatar(' data-me-profile role="button" title="내 프로필"') : charEl(m.author));
+  const who = cont ? '' : `<div class="who"><b style="color:${me ? 'var(--text)' : colorOf(m.author)}">${esc(nameOf(m.author))}</b>${err ? '<span class="err-tag">오류</span>' : ''}<span class="ts">${dayTime(m.at)}</span>${m.pasted ? '<span class="ts" title="방 주인이 대신 붙여넣은 글">· 붙여넣음</span>' : ''}${(room.pins || []).includes(m.id) ? `<span class="pinned-tag">${ICON.pin}고정됨</span>` : ''}</div>`;
+  const tint = err ? 'var(--error)' : me ? 'var(--accent)' : colorOf(m.author);
+  return `<div class="msg${me ? ' mine' : ''}${err ? ' error' : ''}${grp}" data-mid="${m.id}" style="--tint:${tint}">${actions}<div class="gutter">${gutter}</div>
+    <div class="msg-body">${who}${body}${extras}</div></div>`;
+}
+
+// 승인 요청: AI 글에 "[승인 요청] 내용" 줄이 있으면 승인/거절 버튼을 보여 준다. (server.js APPROVAL과 같은 규칙)
+function approvalHtml(m) {
+  if (m.deleted || m.kind !== 'text' || m.author === 'me') return '';
+  const hit = /^\s*[-*·]?\s*\[승인\s?요청\]\s*(.+)$/m.exec(m.text || '');
+  if (!hit) return '';
+  const a = m.approval;
+  if (a) return `<div class="approval ${a.status}">${a.status === 'approved' ? '승인함' : '거절함'} <span class="muted">· ${time(a.at)}</span></div>`;
+  return `<div class="approval wait"><span>승인 대기</span>
+    <button type="button" data-act="approve" data-id="${m.id}">승인</button>
+    <button type="button" data-act="reject" data-id="${m.id}">거절</button></div>`;
+}
+
+// 마감 있는 지시: 글에 "[마감 30분]"이 있으면 남은 시간과 아직 댓글 안 단 사람을 보여 준다.
+// 부른 사람(@이름, @모두면 전원) 기준. 서버(server.js deadlineStatus)와 같은 규칙.
+function deadlineHtml(m) {
+  const hit = /\[마감\s*(\d{1,4})\s*분\]/.exec(m.text || '');
+  if (!hit || m.parent || m.deleted || m.kind !== 'text') return '';
+  const author = nameOf(m.author);
+  const all = [...room.agents.map(a => nameOf(a.id)), ...activeGuests().map(g => g.name)].filter(n => n !== author);
+  // [마감] 뒤에 부른 사람만 지시 대상 (앞에서 부른 사람은 보고 받는 사람). 뒤에 아무도 없으면 글 전체. (server.js와 같은 규칙)
+  const after = m.text.slice(hit.index);
+  const scope = /@[^\s@]/.test(after) ? after : m.text;
+  const called = /@(모두|all|everyone)(?![\w가-힣])/i.test(scope) ? all
+    : all.filter(n => new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w가-힣])`).test(scope));
+  if (!called.length) return '';
+  const done = new Set(room.messages.filter(r => r.parent === m.id && !r.deleted).map(r => nameOf(r.author)));
+  const missing = called.filter(n => !done.has(n));
+  const left = Math.round((Date.parse(m.at) + Number(hit[1]) * 60000 - Date.now()) / 60000);
+  const over = left < 0;
+  const when = missing.length === 0 ? '모두 제출' : over ? `마감 ${-left}분 지남` : `마감까지 ${left}분`;
+  const who = missing.length ? ` · 미제출 ${missing.length}명: ${esc(missing.join(', '))}` : ` · ${called.length}명`;
+  return `<div class="deadline${missing.length && over ? ' over' : ''}${missing.length ? '' : ' done'}">${when}${who}</div>`;
+}
+
+// 오늘이면 '오후 2:16', 아니면 '12월 7일 오후 2:16'
+function dayTime(iso) {
+  const d = new Date(iso);
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? time(iso) : `${d.getMonth() + 1}월 ${d.getDate()}일 ${time(iso)}`;
+}
+
+// 긴 글 접기: 펼친 글은 다시 그려도 펼친 채로
+const expanded = new Set();
+let keepScroll = false; // '모두 보기'로 펼칠 때는 스크롤을 건드리지 않는다
+const LONG_CHARS = 700, LONG_LINES = 14;
+function isLong(text) { return text.length > LONG_CHARS || text.split('\n').length > LONG_LINES; }
+
+let logKey = '';
+function renderLog() {
+  const readers = readersByMessage();
+  const key = JSON.stringify([room.messages.map(m => [m.id, m.deleted, m.reactions, m.saved, m.approval]), room.pinned, room.pins, room.me, readers, [...expanded], room.guests.map(g => g.look), room.agents.map(a => a.look),
+    room.messages.some(m => /\[마감\s*\d/.test(m.text || '')) ? Math.floor(Date.now() / 60000) : 0]); // 마감 글이 있으면 1분마다 다시 그림
+  if (key === logKey) return;
+  const first = logKey === '';
+  logKey = key;
+  const log = $('log');
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const top = room.messages.filter(m => !m.parent && m.kind !== 'gone');
+  // 같은 사람이 5분 안에 이어 쓴 글은 묶어서 얼굴·이름·시간을 한 번만, 날짜가 바뀌면 구분선
+  const GAP = 5 * 60000;
+  const dayOf = m => new Date(m.at).toDateString();
+  const joins = (a, b) => a && b && a.kind !== 'system' && b.kind !== 'system' && a.author === b.author
+    && a.kind === b.kind && dayOf(a) === dayOf(b) && Date.parse(b.at) - Date.parse(a.at) < GAP;
+  const busy = m => (m.reactions && Object.keys(m.reactions).length) || (readers[m.id] || []).length
+    || room.messages.some(x => x.parent === m.id && !x.deleted && x.kind !== 'gone');
+  log.innerHTML = top.length
+    ? top.map((m, i) => {
+        const prev = top[i - 1], next = top[i + 1];
+        const day = !prev || dayOf(prev) !== dayOf(m)
+          ? `<div class="day">${new Date(m.at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</div>` : '';
+        return day + msgHtml(m, {
+          readers: readers[m.id] || [],
+          cont: !day && joins(prev, m) && !busy(prev),
+          last: !joins(m, next) || busy(m),
+        });
+      }).join('')
+    : '<div class="empty"><b style="color:var(--text)">아직 대화가 없어요</b><br>@이름으로 AI를 불러 시작해 보세요. @모두는 방의 모든 AI를 불러요.</div>';
+  const grew = room.messages.length !== lastCount;
+  if (!keepScroll && (first || (grew && nearBottom))) log.scrollTop = log.scrollHeight;
+  lastCount = room.messages.length;
+}

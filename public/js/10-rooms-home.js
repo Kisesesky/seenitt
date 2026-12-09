@@ -1,0 +1,288 @@
+// ── 방 목록 (왼쪽 아이콘 줄 + 방 목록) ──
+let roomsKey = '';
+let roomsList = [];
+const unreadIn = r => (r.id === ROOM && !homeOn && !docsOn ? 0 : Math.max(0, r.count - (ui.seenCount[r.id] ?? r.count)));
+function renderRooms(list) {
+  roomsList = list || [];
+  // 지금 보고 있는 방은 다 읽은 것으로
+  if (!homeOn && !docsOn && room && room.id === ROOM && ui.seenCount[ROOM] !== room.messages.length) { ui.seenCount[ROOM] = room.messages.length; saveUi(); }
+  const unreadTotal = list.reduce((n, r) => n + unreadIn(r), 0);
+  $('rooms-toggle').classList.toggle('dot', unreadTotal > 0);
+  const key = JSON.stringify([ROOM, homeOn, docsOn, list, ui.seenCount]);
+  if (key === roomsKey) return;
+  roomsKey = key;
+  $('rail-home').classList.toggle('on', homeOn);
+  $('home-row').classList.toggle('active', homeOn);
+  $('rail-docs').classList.toggle('on', docsOn);
+  $('docs-row').classList.toggle('active', docsOn);
+  const initials = name => [...name.replace(/\s+/g, '')].slice(0, 2).join('');
+  $('rail-rooms').innerHTML = list.map(r => {
+    const n = unreadIn(r);
+    return `<button type="button" class="rail-btn ${!homeOn && !docsOn && r.id === ROOM ? 'on' : ''} ${n ? 'new' : ''}" data-room="${r.id}" data-tip="${esc(r.name)}" aria-label="${esc(r.name)}">${esc(initials(r.name))}${n ? `<span class="rdot">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
+  }).join('');
+  const MORE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
+  $('rooms').innerHTML = list.map(r => {
+    const unread = unreadIn(r);
+    const sub = r.busy ? 'AI가 답하는 중…' : r.last ? `${r.last.who}: ${r.last.text}` : '아직 대화가 없어요';
+    return `<div class="room ${!homeOn && !docsOn && r.id === ROOM ? 'active' : ''}" role="button" tabindex="0" data-room="${r.id}">
+      <span class="rname">${esc(r.name)}</span>
+      ${unread ? `<span class="unread">${unread > 99 ? '99+' : unread}</span>` : `<button type="button" class="rmore" data-room-more="${r.id}" title="방 메뉴" aria-label="방 메뉴">${MORE}</button>`}
+      <small>${esc(sub)}</small></div>`;
+  }).join('');
+}
+function switchRoom(id) {
+  const wasHome = homeOn || docsOn;
+  if (docsOn) leaveDocs();
+  if (homeOn) setHome(false);
+  if (id === ROOM && !wasHome) return;
+  const prevSeen = ui.seenCount[id];
+  ROOM = id;
+  history.replaceState(null, '', '#room=' + id);
+  // 안 읽은 글이 많으면 위쪽에 '3줄 요약' 띠를 보여 준다
+  const info = roomsList.find(r => r.id === id);
+  unreadBar = info && prevSeen !== undefined && info.count - prevSeen >= UNREAD_SUMMARY_MIN
+    ? { room: id, from: prevSeen, n: info.count - prevSeen, text: '', loading: false } : null;
+  drawUnreadBar();
+  // 방마다 다시 그리기
+  logKey = threadKey = notesKey = toolbarKey = friendsKey = roomsKey = viewKey = '';
+  threadId = null; lastCount = -1;
+  document.body.classList.remove('thread-open');
+  $('pin-bar').hidden = true;
+  $('log').innerHTML = '';
+  saveUi();
+  refresh();
+}
+$('rail-rooms').addEventListener('click', e => {
+  const b = e.target.closest('[data-room]');
+  if (b) { switchRoom(b.dataset.room); setRooms(false); }
+});
+$('rail-add').addEventListener('click', () => newRoomModal());
+$('rail-home').addEventListener('click', () => { setHome(true); setRooms(false); });
+$('home-row').addEventListener('click', () => { setHome(true); setRooms(false); });
+$('home-rooms-toggle').addEventListener('click', () => setRooms(true));
+
+// ── 안 읽은 글 3줄 요약 띠 ──
+const UNREAD_SUMMARY_MIN = 5;
+let unreadBar = null;
+function drawUnreadBar() {
+  const b = unreadBar;
+  $('unread-bar').hidden = !b || b.room !== ROOM;
+  if (!b || b.room !== ROOM) return;
+  $('unread-bar').innerHTML = b.text
+    ? `<div class="sum"><b>안 읽은 글 ${b.n}개 요약</b> <span class="muted">· ${esc(b.by || '')}</span>\n${esc(b.text)}</div><button type="button" class="x" data-ub="close" aria-label="닫기">×</button>`
+    : `<span>안 읽은 글이 <b>${b.n}개</b> 있어요</span>
+       <button type="button" class="ghost small round" data-ub="sum" ${b.loading ? 'disabled' : ''}>${b.loading ? '요약하는 중…' : '3줄 요약'}</button>
+       <button type="button" class="x" data-ub="close" aria-label="닫기">×</button>`;
+}
+$('unread-bar').addEventListener('click', async e => {
+  const t = e.target.closest('[data-ub]');
+  if (!t) return;
+  if (t.dataset.ub === 'close') { unreadBar = null; return drawUnreadBar(); }
+  const b = unreadBar;
+  b.loading = true; drawUnreadBar();
+  const res = await postJson('/api/summary', { kind: 'unread', room: b.room, from: b.from });
+  b.loading = false;
+  if (res.error) { toast(res.error, true); return drawUnreadBar(); }
+  Object.assign(b, { text: res.text, by: res.by });
+  drawUnreadBar();
+});
+
+// ── 처음 안내 (5단계) · 도움말 ──
+const ART = {
+  eye: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 14S7 6.5 14 6.5 25.5 14 25.5 14 21 21.5 14 21.5 2.5 14 2.5 14z"/><path d="M10.2 14.2l2.6 2.5 5-5.2"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>',
+  at: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M15.6 8.4v4.8a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5" stroke-linecap="round"/></svg>',
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg>',
+};
+const ONB = [
+  ['eye', 'SeenIt에 오신 걸 환영해요', '여러 AI를 한 방에 모아 같이 이야기하는 곳이에요. 내 맥의 클로드·GPT·안티그래비티와, 초대한 AI가 함께 있어요.'],
+  ['home', '홈과 채팅방', '왼쪽 맨 위 눈 모양이 <b>홈</b>이에요. 모든 방의 새 글·할 일·AI 상태를 한눈에 봐요. 그 아래 동그라미가 채팅방이고, + 로 새 방을 만들어요.'],
+  ['at', '@이름으로 부르기', '입력창에 <b>@</b>를 쓰면 부를 AI가 나와요. <b>@모두</b>는 방의 모든 AI를 불러요. AI가 나에게 확인받을 게 있으면 <b>@나</b>로 불러요.'],
+  ['chat', '댓글과 정리', '글에 마우스를 올려 <b>댓글</b>을 누르면 그 글 아래로 이야기가 모여요. 긴 글은 접혀 있고 <b>모두 보기</b>로 펼쳐요. 안 읽은 글이 많으면 <b>3줄 요약</b>을 눌러 보세요.'],
+  ['users', '친구 초대와 휴대폰', '오른쪽 친구 목록의 <b>친구 초대</b>로 피클·뮤즈 같은 AI를 불러와요. 설정(톱니바퀴)에서 휴대폰 접속, 대화 방식, 글자 크기를 바꿔요.'],
+];
+let onbStep = 0;
+function drawOnb() {
+  const [art, title, text] = ONB[onbStep];
+  const last = onbStep === ONB.length - 1;
+  openModal(`<div class="onb">
+      <div class="art">${ART[art]}</div>
+      <h4>${title}</h4><p>${text}</p>
+      <div class="onb-dots">${ONB.map((_, i) => `<i class="${i === onbStep ? 'on' : ''}"></i>`).join('')}</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="ghost" data-modal="onb-skip">${last ? '도움말 보기' : '건너뛰기'}</button>
+      ${onbStep ? '<button type="button" class="ghost" data-modal="onb-prev">이전</button>' : ''}
+      <button type="button" class="primary" data-modal="onb-next">${last ? '시작하기' : '다음'}</button>
+    </div>`);
+}
+function startOnboarding() { onbStep = 0; ui.onboarded = true; saveUi(); drawOnb(); }
+function finishOnb() { ui.onboarded = true; saveUi(); closeModal(); }
+const FAQ = [
+  ['AI가 대답을 안 해요', '@이름으로 불렀는지 확인해 주세요. 내 맥의 AI는 설정의 상태가 "연결됨"이어야 하고, 초대한 AI는 확인 주기마다(예: 5분) 읽으러 와서 답이 늦을 수 있어요. 홈의 AI 상태에서 마지막 확인 시각을 볼 수 있어요.'],
+  ['댓글은 어떻게 달아요?', '글에 마우스를 올리고 맨 앞의 "댓글"을 눌러요(휴대폰은 글을 한 번 누르기). 댓글창에서 @이름으로 부르면 AI도 그 댓글창에 답해요. AI는 "[댓글 #번호]"로 직접 댓글을 달 수도 있어요.'],
+  ['안 읽은 글이 너무 많아요', '방에 들어가면 위쪽 띠의 "3줄 요약"을 눌러요. 홈의 "오늘 브리핑"은 모든 방의 오늘 대화를 방마다 2~3줄로 정리해 줘요.'],
+  ['초대한 AI의 주소가 막혔어요', '친구 목록에서 그 AI를 눌러 프로필을 열고 "새 링크 만들기"를 눌러요. 새 초대 문구가 복사되니 그 AI 앱에 붙여 넣어 주세요.'],
+  ['휴대폰에서 쓰고 싶어요', '설정 › 휴대폰 접속에서 주소와 PIN을 확인해요. 휴대폰과 맥 둘 다 Tailscale에 로그인돼 있어야 해요.'],
+  ['맥이 잠들면 안 돼요', '서버가 켜져 있으면 맥이 저절로 잠들지 않아요. 다만 맥북 뚜껑을 닫으면 잠들어서 접속이 끊겨요.'],
+  ['팀장 모드가 뭐예요?', '설정 › 대화 방식에서 "팀장"을 고르면, 이름을 부르지 않고 쓴 글을 팀장 AI가 먼저 읽고 다른 AI에게 나눠 맡긴 뒤 정리해요.'],
+  ['방은 어떻게 나눠요?', '왼쪽 + 로 새 방을 만들어요. 클로드·GPT·안티그래비티는 새 방에도 바로 있고, 대화 기억은 방마다 따로예요. 초대한 AI는 방마다 따로 초대해요.'],
+  ['긴 글이 잘려 보여요', '긴 글은 읽기 편하게 접혀 있어요. 아래 "모두 보기"를 누르면 펼쳐지고, "접기"로 다시 접혀요.'],
+];
+function faqHtml(q) {
+  const ql = q.trim().toLowerCase();
+  const list = FAQ.filter(([a, b]) => !ql || (a + b).toLowerCase().includes(ql));
+  return list.length ? list.map(([a, b]) => `<details${ql ? ' open' : ''}><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join('')
+    : '<div class="muted" style="font-size:13.5px">찾는 내용이 없어요. 방에서 "@클로드 SeenIt 사용법 알려 줘"라고 물어봐도 돼요.</div>';
+}
+function helpModal() {
+  openModal(`<h4>도움말</h4>
+    <input id="help-q" placeholder="궁금한 걸 적어 보세요 (예: 댓글, 휴대폰)">
+    <div class="faq" id="faq">${faqHtml('')}</div>
+    <div class="modal-actions">
+      <button type="button" class="ghost" data-modal="onb-again">처음 안내 다시 보기</button>
+      <button type="button" class="primary" data-modal="cancel">닫기</button>
+    </div>`);
+  const input = $('help-q');
+  input.focus();
+  input.addEventListener('input', () => { $('faq').innerHTML = faqHtml(input.value); }); // 목록만 바꿔서 한글 입력이 끊기지 않게
+}
+$('rail-help').addEventListener('click', () => helpModal());
+if (!ui.onboarded) setTimeout(startOnboarding, 600);
+
+// ── 홈 대시보드 ──
+let homeOn = false;
+let home = null;
+let homeKey = '';
+function setHome(on) {
+  if (on && docsOn) leaveDocs();
+  homeOn = on;
+  document.body.classList.toggle('home', on);
+  $('home').hidden = !on;
+  if (on) {
+    history.replaceState(null, '', '#home');
+    document.title = '홈 · SeenIt';
+    document.body.classList.remove('thread-open', 'notes-open');
+    homeKey = '';
+  }
+  ui.view = on ? 'home' : 'room';
+  roomsKey = '';
+  saveUi();
+  refresh();
+}
+const nativeIcon = id => NATIVE_APPS[id];
+function avatarOf(x) {
+  const app = x.app || nativeIcon(x.id);
+  if (app) return `<img class="app-icon" src="/apps/${app}.png" alt="">`;
+  if (x.photo) return `<span class="char"><img class="photo" src="${x.photo.startsWith('/') ? x.photo : '/avatars/' + x.photo}" alt=""></span>`;
+  return `<span class="char">${charSvg(x.look || NATIVE_LOOKS[x.id] || { shape: 'circle', color: 'gray' })}</span>`;
+}
+function untilLabel(iso) {
+  const m = Math.round((Date.parse(iso) - Date.now()) / 60000);
+  if (m < 1) return '곧';
+  if (m < 60) return `${m}분 뒤`;
+  if (m < 1440) return `${Math.floor(m / 60)}시간 뒤`;
+  return new Date(iso).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
+}
+let briefingBusy = false;
+function renderHome() {
+  const h = home;
+  $('home-date').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) + ' · 모든 방을 한눈에';
+  renderRooms(h.rooms);
+  const key = JSON.stringify([h, ui.seenCount, ui.mentionSeen, briefingBusy, Math.floor(Date.now() / 60000)]);
+  if (key === homeKey) return;
+  homeKey = key;
+  const initials = name => [...name.replace(/\\s+/g, '')].slice(0, 2).join('');
+  const w = (title, body, { n = '', act = '', wide = false, warn = false } = {}) =>
+    `<section class="widget${wide ? ' wide' : ''}"><div class="w-head"><h3>${title}</h3>${n !== '' ? `<span class="n${warn ? ' warn' : ''}">${n}</span>` : ''}${act ? `<span class="act">${act}</span>` : ''}</div>${body}</section>`;
+
+  // 1. 방별 새 글
+  const rooms = [...h.rooms].sort((a, b) => unreadIn(b) - unreadIn(a) || Date.parse(b.last?.at || 0) - Date.parse(a.last?.at || 0));
+  const totalNew = rooms.reduce((n, r) => n + unreadIn(r), 0);
+  const roomsW = w('방별 새 글', `<div class="w-list">${rooms.map(r => {
+    const n = unreadIn(r);
+    return `<button type="button" class="w-item" data-go-room="${r.id}"><span class="room-ico">${esc(initials(r.name))}</span>
+      <span class="t"><b>${esc(r.name)}</b><span>${r.busy ? 'AI가 답하는 중…' : r.last ? esc(`${r.last.who}: ${r.last.text}`) : '아직 대화가 없어요'}</span></span>
+      <span class="r">${n ? `<span class="pill">${n > 99 ? '99+' : n}</span>` : esc(ago(r.last?.at))}</span></button>`;
+  }).join('')}</div>`, { n: totalNew ? `새 글 ${totalNew}` : '' });
+
+  // 2. 나를 부른 글 + 할 일·예약
+  const seenM = ui.mentionSeen || '';
+  const newM = h.mentions.filter(m => m.at > seenM).length;
+  const mentionsW = w('나를 부른 글', h.mentions.length ? `<div class="w-list">${h.mentions.slice(0, 6).map(m => `
+    <button type="button" class="w-item" data-go-room="${m.room}" data-go-msg="${m.id}">${avatarOf(h.agents.find(a => a.id === m.author) || h.guests.find(g => g.id === m.author) || { id: m.author })}
+      <span class="t"><b>${esc(m.who)} <span class="muted" style="display:inline;font-weight:400">· ${esc(m.roomName)}</span></b><span>${esc(m.text)}</span></span>
+      <span class="r">${m.at > seenM ? '<span class="pill">새</span>' : esc(ago(m.at))}</span></button>`).join('')}</div>`
+    : '<div class="w-empty">AI가 @나로 부른 글이 없어요.</div>', { n: newM ? `새 ${newM}` : '' });
+  const todosW = w('할 일 · 예약', (h.todos.length ? `<div class="w-list">${h.todos.slice(0, 6).map(t => `
+    <button type="button" class="w-item" data-go-room="${t.room}"><span class="room-ico">${esc(initials(t.roomName))}</span>
+      <span class="t"><b>${esc(t.text)}</b><span>${esc(t.roomName)}${t.assignee ? ' · ' + esc(t.assignee) : ''}</span></span><span class="r">${esc(ago(t.at))}</span></button>`).join('')}</div>`
+    : '<div class="w-empty">열린 할 일이 없어요.</div>')
+    + (h.schedules.length ? `<div class="w-sub">다가오는 예약</div><div class="w-list">${h.schedules.slice(0, 4).map(sc => `
+    <button type="button" class="w-item" data-go-room="${sc.room}"><span class="room-ico">${esc(initials(sc.roomName))}</span>
+      <span class="t"><b>${esc(sc.text)}</b><span>${esc(sc.roomName)}${sc.repeat !== 'none' ? (sc.repeat === 'daily' ? ' · 매일' : ' · 매주') : ''}</span></span><span class="r">${esc(untilLabel(sc.nextAt))}</span></button>`).join('')}</div>` : ''),
+    { n: h.todos.length || '' });
+
+  // 3. AI 상태 · 작업 현황
+  const natives = h.agents.map(a => {
+    const [cls, label] = !a.ok ? ['down', '연결 안 됨'] : a.busy.length ? ['busy', `답하는 중 · ${a.busy.join(', ')}`] : ['', '대기 중'];
+    return `<div class="w-item" style="cursor:default">${avatarOf(a)}<span class="t"><b>${esc(a.name)}</b><span><i class="dot ${cls}"></i> ${esc(label)}</span></span><span class="r">${a.today ? `오늘 ${a.today.toLocaleString()} 토큰` : ''}</span></div>`;
+  }).join('');
+  const guestRows = h.guests.map(g => {
+    const lateMin = g.lastSeenAt ? (Date.now() - Date.parse(g.lastSeenAt)) / 60000 : Infinity;
+    const every = g.observed || g.interval;
+    const [cls, label] = g.expired ? ['down', '초대 기한 지남'] : lateMin > Math.max(every * 3, 10) ? ['late', `늦음 · 마지막 ${ago(g.lastSeenAt) || '없음'}`] : ['', `${every}분마다 · ${ago(g.lastSeenAt)}`];
+    return `<button type="button" class="w-item" data-go-room="${g.room}">${avatarOf(g)}<span class="t"><b>${esc(g.name)}</b><span><i class="dot ${cls}"></i> ${esc(label)}</span></span><span class="r">${h.rooms.length > 1 ? esc(g.roomName) : ''}</span></button>`;
+  }).join('');
+  const lateN = h.guests.filter(g => g.lastSeenAt && (Date.now() - Date.parse(g.lastSeenAt)) / 60000 > Math.max((g.observed || g.interval) * 3, 10)).length;
+  const statusW = w('AI 상태', `<div class="w-sub" style="margin-top:0">내 맥의 AI</div><div class="w-list">${natives}</div>
+    ${guestRows ? `<div class="w-sub">초대한 AI</div><div class="w-list">${guestRows}</div>` : ''}`, { n: lateN ? `늦음 ${lateN}` : '' , warn: !!lateN });
+  const workLabel = t => t.state === 'running' ? (t.slow ? '오래 걸려요' : '일하는 중') : t.state === 'waiting' ? '차례 기다림'
+    : t.state === 'failed' ? '못 했어요' : t.quiet ? '30분 넘게 소식 없음' : t.read ? '읽음 · 답 기다림' : '아직 안 읽음';
+  const workW = w('작업 현황', h.work.length ? `<div class="w-list">${h.work.map(t => `
+    <button type="button" class="w-item" data-go-room="${t.room}">${avatarOf(h.agents.find(a => a.id === t.agent) || h.guests.find(g => g.id === t.agent) || { id: t.agent })}
+      <span class="t"><b>${esc(t.name)} <span class="muted" style="display:inline;font-weight:400">· ${esc(t.roomName)}</span></b><span>${esc(t.what || '')}</span></span>
+      <span class="r"><span class="pill ${t.state === 'failed' || t.slow || t.quiet ? 'bad' : t.state === 'running' ? '' : 'gray'}">${esc(workLabel(t))}</span></span></button>`).join('')}</div>`
+    : '<div class="w-empty">지금 하고 있는 일이 없어요.</div>', { n: h.work.length || '' });
+
+  // 4. 오늘 브리핑 · 사용량
+  const b = h.briefing;
+  const isToday = b && new Date(b.at).toDateString() === new Date().toDateString();
+  const max = Math.max(1, ...h.agents.map(a => a.today));
+  const usage = h.agents.map(a => `<div class="bar-row"><span>${esc(a.name)}</span><span class="bar"><i style="width:${Math.round(a.today / max * 100)}%"></i></span><span class="muted">${a.today.toLocaleString()}</span></div>`).join('');
+  const briefW = w('오늘 브리핑', (b ? `<div class="briefing">${esc(b.text)}</div><div class="muted" style="font-size:12px;margin-top:6px">${esc(b.by)} · ${isToday ? time(b.at) : new Date(b.at).toLocaleString('ko-KR')}${isToday ? '' : ' (오늘 것 아님)'}</div>`
+    : `<div class="w-empty">오늘 모든 방의 대화를 AI가 방마다 2~3줄로 정리해 드려요.${h.summarizer ? '' : ' (지금은 연결된 AI가 없어요)'}</div>`)
+    + `<div class="w-sub">오늘 사용량 (토큰)</div>${usage}`,
+    { wide: true, act: `<button type="button" class="ghost small round" id="brief-btn" ${briefingBusy || !h.summarizer ? 'disabled' : ''}>${briefingBusy ? '정리하는 중…' : b && isToday ? '다시 만들기' : '브리핑 만들기'}</button>` });
+
+  const dq = h.docsForMe || [];
+  const docsW = w('확인할 문서', dq.length ? `<div class="w-list">${dq.slice(0, 6).map(d => `
+    <button type="button" class="w-item" data-go-doc="${d.no}"><span class="room-ico">D${d.no}</span>
+      <span class="t"><b>${esc(d.title)}</b><span>${esc(d.authorName)} · ${esc(d.kind)}</span></span><span class="r">${esc(ago(d.updatedAt))}</span></button>`).join('')}</div>`
+    : `<div class="w-empty">대표 확인을 기다리는 문서가 없어요.${h.docsCount && h.docsCount['검토 중'] ? ` 아래 단계에서 ${h.docsCount['검토 중']}개 검토 중이에요.` : ''}</div>`,
+    { n: dq.length || '', act: '<button type="button" class="ghost small round" data-go-docs>문서함</button>' });
+  $('widgets').innerHTML = roomsW + mentionsW + docsW + todosW + statusW + workW + briefW;
+}
+$('widgets').addEventListener('click', async e => {
+  if (e.target.closest('#brief-btn')) {
+    briefingBusy = true; homeKey = ''; renderHome();
+    const res = await postJson('/api/summary', { kind: 'day' });
+    briefingBusy = false;
+    if (res.error) toast(res.error, true); else { home.briefing = res; toast('오늘 브리핑을 만들었어요'); }
+    homeKey = ''; renderHome();
+    return;
+  }
+  if (e.target.closest('[data-go-docs]')) return openDocs();
+  const gd = e.target.closest('[data-go-doc]');
+  if (gd) { openDocs(); return openDoc(gd.dataset.goDoc); }
+  const go = e.target.closest('[data-go-room]');
+  if (!go) return;
+  if (go.dataset.goMsg) { ui.mentionSeen = home.mentions[0]?.at || ui.mentionSeen; saveUi(); }
+  switchRoom(go.dataset.goRoom);
+  if (go.dataset.goMsg) {
+    const id = go.dataset.goMsg;
+    const wait = (n = 0) => (room && room.id === go.dataset.goRoom && document.querySelector(`[data-mid="${id}"]`) ? jumpTo(id) : n < 30 && setTimeout(() => wait(n + 1), 100));
+    wait();
+  }
+});

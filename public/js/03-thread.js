@@ -1,0 +1,213 @@
+// ── 보기 전환: 대화 / 댓글 모아 보기 / 나를 부른 글 ──
+let view = 'chat';
+let viewKey = '';
+const threadSeen = () => (ui.threadSeen = ui.threadSeen || {})[ROOM] || {}; // 스레드별로 이 기기에서 본 댓글 수
+function setView(v) {
+  view = v;
+  document.body.classList.toggle('view-threads', v === 'threads');
+  document.body.classList.toggle('view-mentions', v === 'mentions' || v === 'collect');
+  document.querySelectorAll('#view-tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  $('threads-view').hidden = v === 'chat';
+  viewKey = '';
+  renderViews();
+  if (v === 'chat') $('log').scrollTop = $('log').scrollHeight;
+}
+$('form').addEventListener('submit', () => { if (view !== 'chat') setView('chat'); }); // 대화에 글을 쓰면 대화 보기로
+$('view-tabs').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); });
+function mentionsMe(m) { return m.author !== 'me' && !m.deleted && m.kind === 'text' && /@(나|모두|all|everyone)(?![\w가-힣])/i.test(m.text || ''); }
+function threadList() {
+  return room.messages.filter(m => !m.parent && m.kind !== 'gone').map(m => {
+    const replies = room.messages.filter(r => r.parent === m.id && !r.deleted && r.kind !== 'gone');
+    return { m, replies, lastAt: replies.length ? replies[replies.length - 1].at : null };
+  }).filter(t => t.replies.length).sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
+}
+function renderViews() {
+  const threads = threadList();
+  const seen = threadSeen();
+  const newCount = threads.filter(t => t.replies.length > (seen[t.m.id] || 0)).length;
+  $('cnt-threads').textContent = newCount ? newCount : threads.length ? '' : '';
+  $('cnt-threads').style.color = newCount ? '' : 'var(--muted)';
+  if (!newCount) $('cnt-threads').textContent = threads.length || '';
+  const mentions = room.messages.filter(mentionsMe);
+  $('cnt-mentions').textContent = mentions.length || '';
+  $('cnt-mentions').style.color = 'var(--muted)';
+  if (view === 'chat') return;
+  const key = JSON.stringify([view, ROOM, room.messages.length, threads.map(t => [t.m.id, t.replies.length, t.m.deleted]), mentions.map(m => m.id), seen]);
+  if (key === viewKey) return;
+  viewKey = key;
+  const head = m => `<div class="tl-head" style="--c:${m.author === 'me' ? 'var(--text)' : colorOf(m.author)}"><b>${esc(nameOf(m.author))}</b> · #${noOf(m.id)} · ${whenLabel(m.at)}</div>`;
+  const face = m => m.author === 'me' ? '<span class="char" style="width:32px;height:32px"></span>' : charEl(m.author);
+  if (view === 'collect') {
+    // 사진·링크만 모아 보기
+    const photos = room.messages.filter(m => !m.deleted && m.attachments && m.attachments.length)
+      .flatMap(m => m.attachments.map(f => ({ f, m }))).reverse();
+    const links = [];
+    const seenUrl = new Set();
+    for (const m of [...room.messages].reverse()) {
+      if (m.deleted || m.kind !== 'text') continue;
+      for (const u of (m.text || '').match(/https?:\/\/[^\s<>"')\]]+/g) || []) {
+        if (seenUrl.has(u)) continue;
+        seenUrl.add(u);
+        links.push({ u, m });
+      }
+    }
+    $('threads-view').innerHTML = `<div class="col-sec"><h4>사진 ${photos.length}</h4>${photos.length
+        ? `<div class="gallery">${photos.map(({ f, m }) => `<a href="/uploads/${f}" target="_blank" rel="noopener" title="${esc(nameOf(m.author))} · ${esc(whenLabel(m.at))}"><img src="/uploads/${f}" alt="" loading="lazy"></a>`).join('')}</div>`
+        : '<div class="muted" style="font-size:13.5px">이 방에 올라온 사진이 없어요. 입력창의 + 에서 사진을 보낼 수 있어요.</div>'}</div>
+      <div class="col-sec"><h4>링크 ${links.length}</h4>${links.length
+        ? links.map(({ u, m }) => `<div class="link-item"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 90))}</a>
+            <small>${esc(nameOf(m.author))} · #${noOf(m.id)} · ${esc(whenLabel(m.at))} · <a href="#" data-jump-chat="${m.id}" style="font-weight:400">대화에서 보기</a></small></div>`).join('')
+        : '<div class="muted" style="font-size:13.5px">이 방에 올라온 링크가 없어요.</div>'}</div>`;
+    return;
+  }
+  if (view === 'threads') {
+    $('threads-view').innerHTML = threads.length ? threads.map(({ m, replies }) => {
+      const last = replies[replies.length - 1];
+      const fresh = replies.length > (seen[m.id] || 0);
+      const who = [...new Set(replies.map(r => r.author))].filter(a => a !== 'me').slice(0, 4);
+      return `<div class="tl-item" data-thread="${m.id}">${face(m)}<div style="min-width:0">${head(m)}
+        <div class="tl-text">${m.deleted ? '<span class="muted">삭제된 메시지예요</span>' : withMentions(m.text || '(사진)')}</div>
+        <div class="tl-last"><b>${esc(nameOf(last.author))}</b>: ${esc((last.text || '(사진)').slice(0, 120))}</div>
+        <div class="tl-meta">${fresh ? '<span class="new" title="새 댓글"></span>' : ''}<span class="faces">${who.map(a => charEl(a, null, nameOf(a))).join('')}</span>댓글 ${replies.length}개 <span class="muted" style="font-weight:400">· ${time(last.at)}</span></div>
+      </div></div>`;
+    }).join('') : `<div class="tl-empty"><b style="color:var(--text)">아직 댓글이 없어요</b><br>대화에서 메시지에 마우스를 올리고 <b>댓글</b>을 누르면 그 글에 댓글을 달 수 있어요. 휴대폰은 메시지를 한 번 누르면 나와요.<br>댓글은 그 글 아래로 모여서, 대화창이 어지러워지지 않아요.</div>`;
+  } else {
+    $('threads-view').innerHTML = mentions.length ? [...mentions].reverse().map(m => `<div class="tl-item" data-jump-chat="${m.id}">${face(m)}<div style="min-width:0">${head(m)}
+        <div class="tl-text">${withMentions(m.text)}</div></div></div>`).join('')
+      : `<div class="tl-empty"><b style="color:var(--text)">나를 부른 글이 없어요</b><br>AI가 <b>@나</b>나 <b>@모두</b>로 부른 글이 여기 모여요.</div>`;
+  }
+}
+$('threads-view').addEventListener('click', e => {
+  const t = e.target.closest('[data-thread]');
+  if (t) return openThread(t.dataset.thread);
+  const j = e.target.closest('[data-jump-chat]');
+  if (j) { e.preventDefault(); setView('chat'); jumpTo(j.dataset.jumpChat); }
+});
+
+// ── 댓글 스레드 ──
+let threadKey = '';
+function renderThread() {
+  const parent = threadId && room.messages.find(m => m.id === threadId);
+  document.body.classList.toggle('thread-open', !!parent);
+  if (!parent) return;
+  if (threadId && (room.messages.find(m => m.id === threadId) || {}).kind === 'gone') threadId = null;
+  // 입력칸 위에 어느 글에 다는지 한 줄로
+  const first = parent.deleted ? '지워진 글이에요' : (parent.text || '(사진)').replace(/\s+/g, ' ').trim();
+  $('thread-ctx').innerHTML = `<b>#${noOf(parent.id)} ${esc(nameOf(parent.author))}</b> ${esc(first.length > 50 ? first.slice(0, 50) + '…' : first)}에 댓글`;
+  const replies = room.messages.filter(m => m.parent === threadId && m.kind !== 'gone');
+  const key = JSON.stringify([threadId, parent.deleted, parent.reactions, parent.saved, replies.map(r => [r.id, r.deleted, r.reactions, r.saved]), room.agents.map(a => a.status)]);
+  if (key === threadKey) return;
+  const grew = threadKey.split('"').length !== key.split('"').length;
+  threadKey = key;
+  $('thread-title').textContent = `#${noOf(threadId)} 댓글`;
+  const seenMap = (ui.threadSeen = ui.threadSeen || {})[ROOM] = threadSeen();
+  const live = replies.filter(r => !r.deleted).length;
+  if (seenMap[threadId] !== live) { seenMap[threadId] = live; saveUi(); viewKey = ''; }
+  $('thread-log').innerHTML = msgHtml(parent, { inThread: true })
+    + `<div class="thread-divider">댓글 ${replies.filter(r => !r.deleted).length}개</div>`
+    + replies.map(r => msgHtml(r, { inThread: true })).join('');
+  const thinking = room.agents.filter(a => a.status === 'thinking').map(a => a.name);
+  $('thread-typing').innerHTML = thinking.length ? `<span class="dots"><i></i><i></i><i></i></span>${esc(thinking.join(', '))} 답하는 중` : '';
+  if (grew && !keepScroll) $('thread-log').scrollTop = $('thread-log').scrollHeight;
+}
+function openThread(id) {
+  document.body.classList.remove('notes-open');
+  threadId = id;
+  threadKey = '';
+  renderThread();
+  $('thread-log').scrollTop = $('thread-log').scrollHeight;
+  $('thread-input').focus();
+}
+$('thread-close').addEventListener('click', () => { threadId = null; renderThread(); });
+
+// 메시지 위 도구 (댓글·이모지·복사·삭제) — 대화창과 댓글창 모두
+async function onMessageAction(e) {
+  const t = e.target.closest('button[data-act]');
+  if (!t) {
+    // 휴대폰(마우스 올리기가 없는 화면): 메시지를 누르면 도구가 나타난다
+    const msg = e.target.closest('.msg');
+    if (msg && window.matchMedia('(hover: none)').matches) {
+      document.querySelectorAll('.msg.show').forEach(x => x !== msg && x.classList.remove('show'));
+      msg.classList.toggle('show');
+    }
+    return;
+  }
+  const m = room.messages.find(x => x.id === t.dataset.id);
+  if (!m) return;
+  const act = t.dataset.act;
+  if (act === 'reply') return openThread(m.parent || m.id);
+  if (act === 'react') return openEmoji(t, m.id);
+  if (act === 'expand' || act === 'collapse') {
+    if (act === 'expand') expanded.add(m.id); else expanded.delete(m.id);
+    // 펼쳐도 지금 보던 자리에 그대로 (맨 아래로 끌려가지 않게)
+    const el = t.closest('.msg'), box = t.closest('#log, #thread-log');
+    const before = el && box ? el.getBoundingClientRect().top : 0;
+    keepScroll = true;
+    logKey = threadKey = 'x';
+    renderLog(); renderThread();
+    keepScroll = false;
+    const again = box && box.querySelector(`[data-mid="${m.id}"]`);
+    if (again) box.scrollTop += again.getBoundingClientRect().top - before;
+    return;
+  }
+  if (act === 'todoc') return toDocModal(m);
+  if (act === 'open-doc') { openDocs(); return openDoc(t.dataset.no); }
+  if (act === 'save') {
+    render(await postJson(`/api/rooms/${ROOM}/messages/${m.id}/save`));
+    return toast(m.saved ? '저장에서 뺐어요' : '저장했어요. 방 노트 › 저장에서 볼 수 있어요');
+  }
+  if (act === 'approve' || act === 'reject') {
+    const ok = act === 'approve';
+    if (!confirm(ok ? '이 요청을 승인할까요?' : '이 요청을 거절할까요?')) return;
+    render(await postJson(`/api/rooms/${ROOM}/approvals`, { id: m.id, decision: act }));
+    return toast(ok ? '승인했어요. AI들에게 알려 줬어요' : '거절했어요. AI들에게 알려 줬어요');
+  }
+  if (act === 'pins') {
+    const off = (room.pins || []).includes(m.id);
+    render(await postJson(`/api/rooms/${ROOM}/pins`, { id: m.id }));
+    return toast(off ? '고정을 풀었어요' : '고정했어요. 위쪽 핀 아이콘에서 모아 볼 수 있어요');
+  }
+  if (act === 'pin') {
+    const off = room.pinned === m.id;
+    render(await postJson(`/api/rooms/${ROOM}/pin`, { id: off ? null : m.id }));
+    return toast(off ? '공지를 내렸어요' : '공지로 올렸어요');
+  }
+  if (act === 'toggle-react') return render(await postJson(`/api/rooms/${ROOM}/messages/${m.id}/react`, { emoji: t.dataset.emoji }));
+  if (act === 'copy') {
+    try { await navigator.clipboard.writeText(m.text); toast('메시지를 복사했어요'); }
+    catch (_) { toast('복사하지 못했어요', true); }
+    return;
+  }
+  if (act === 'delete') {
+    return openModal(`
+      <h4>메시지 지우기</h4>
+      <p>#${noOf(m.id)} ${esc(nameOf(m.author))}의 메시지를 어떻게 지울까요? 어느 쪽이든 AI들은 더는 읽지 않아요.</p>
+      <div class="profile-actions">
+        <button type="button" data-modal="delete-msg" data-id="${m.id}">삭제 표시 남기기 <small>"삭제된 메시지예요"로 자리가 남아요</small></button>
+        <button type="button" class="danger" data-modal="wipe-msg" data-id="${m.id}">완전히 지우기 <small>대화창에서 흔적 없이 사라져요${m.parent ? '' : ' · 달린 댓글도 함께'} · 되돌릴 수 없어요</small></button>
+      </div>
+      <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">취소</button></div>`);
+  }
+}
+$('log').addEventListener('click', onMessageAction);
+$('thread-log').addEventListener('click', onMessageAction);
+
+// 이모지 고르기
+function openEmoji(btn, id) {
+  const pop = $('emoji-pop');
+  pop.dataset.id = id;
+  pop.innerHTML = REACTIONS.map(e => `<button type="button" data-emoji="${e}">${e}</button>`).join('');
+  pop.hidden = false;
+  const r = btn.getBoundingClientRect();
+  pop.style.top = `${Math.max(8, r.top - pop.offsetHeight - 6)}px`;
+  pop.style.left = `${Math.min(window.innerWidth - pop.offsetWidth - 8, Math.max(8, r.left - pop.offsetWidth / 2))}px`;
+}
+$('emoji-pop').addEventListener('click', async e => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  $('emoji-pop').hidden = true;
+  render(await postJson(`/api/rooms/${ROOM}/messages/${$('emoji-pop').dataset.id}/react`, { emoji: t.dataset.emoji }));
+});
+document.addEventListener('mousedown', e => {
+  if (!$('emoji-pop').hidden && !e.target.closest('#emoji-pop') && !e.target.closest('[data-act="react"]')) $('emoji-pop').hidden = true;
+});

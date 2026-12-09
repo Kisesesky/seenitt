@@ -1,0 +1,523 @@
+// ── 문서함 ──
+let docsOn = false;
+let docsData = null;
+let docsKey = '';
+let docsFilter = 'all';
+let docsRoomsAt = 0;
+let openDocNo = null;
+function openDocs() {
+  if (docsOn && !$('doc-page').hidden) { showDocPage(false); return; }
+  if (homeOn) { homeOn = false; document.body.classList.remove('home'); $('home').hidden = true; }
+  docsOn = true;
+  document.body.classList.add('docs');
+  document.body.classList.remove('thread-open', 'notes-open');
+  $('docs').hidden = false;
+  history.replaceState(null, '', '#docs');
+  document.title = '문서함 · SeenIt';
+  docsKey = roomsKey = '';
+  ui.view = 'docs'; saveUi();
+  setRooms(false);
+  refresh();
+}
+function leaveDocs() {
+  docsOn = false;
+  openDocNo = null; docEditing = false;
+  $('docs-list').hidden = false; $('doc-page').hidden = true; $('docs').classList.remove('page');
+  document.body.classList.remove('docs');
+  $('docs').hidden = true;
+  roomsKey = '';
+}
+$('rail-docs').addEventListener('click', openDocs);
+$('docs-row').addEventListener('click', openDocs);
+$('docs-rooms-toggle').addEventListener('click', () => setRooms(true));
+
+const RANK_NAMES = { 1: '사원', 2: '대리', 3: '과장', 4: '부장', 5: '대표' };
+const docNeedsMe = d => d.status === '검토 중' && d.stage === 5;
+function docMemberLook(id) {
+  if (!docsData) return { id };
+  return docsData.members.find(m => m.id === id) || { id };
+}
+let docsView = ui.docsView || 'table';
+let docEditing = false;
+let openDocAt = '';
+const stPill = st => `<span class="st" data-st="${st}">${st}</span>`;
+const stageText = x => (x.status === '검토 중' && x.stage ? (x.stage === 5 ? '내 확인' : `${x.stageName} 검토`) : x.status === '완료' ? '결재 끝' : '');
+function renderDocs() {
+  const d = docsData;
+  if (!d || !d.docs) return;
+  const mineN = d.docs.filter(docNeedsMe).length;
+  $('rail-docs-n').hidden = !mineN; $('rail-docs-n').textContent = mineN;
+  $('docs-row-sub').textContent = mineN ? `확인할 문서 ${mineN}개` : '보고서 · 결재';
+  // 열어 둔 문서가 다른 사람 손에 바뀌었으면 다시 그린다 (쓰는 중이면 그대로 둔다)
+  if (openDocNo && !docEditing) {
+    const cur = d.docs.find(x => x.no === openDocNo);
+    const typing = $('dc-text') && $('dc-text').value.trim();
+    if (cur && cur.updatedAt !== openDocAt && !typing) { openDocAt = cur.updatedAt; drawDoc(cur); }
+  }
+  const key = JSON.stringify([d.docs.map(x => [x.no, x.status, x.stage, x.updatedAt, x.title, x.comments.length]), docsFilter, docsView, Math.floor(Date.now() / 60000)]);
+  if (key === docsKey) return;
+  docsKey = key;
+  $('docs-views').querySelectorAll('[data-dv]').forEach(b => b.classList.toggle('on', b.dataset.dv === docsView));
+  const filters = [['all', '전체', d.docs.length], ['me', '내 확인 필요', mineN], ['dev', '개발요청', d.docs.filter(x => x.kind === '개발요청').length], ['report', '보고', d.docs.filter(x => x.kind === '보고').length]];
+  $('docs-filter').innerHTML = filters.map(([k, label, n]) => `<button type="button" data-df="${k}" class="${docsFilter === k ? 'on' : ''}">${label}${n ? `<b>${n}</b>` : ''}</button>`).join('');
+  const shown = d.docs.filter(x => docsFilter === 'all' || (docsFilter === 'me' && docNeedsMe(x)) || (docsFilter === 'dev' && x.kind === '개발요청') || (docsFilter === 'report' && x.kind === '보고'))
+    .sort((a, b) => (docNeedsMe(b) - docNeedsMe(a)) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  $('dtable').hidden = docsView !== 'table';
+  $('board').hidden = docsView !== 'board';
+  if (docsView === 'table') {
+    $('dtable').innerHTML = `<div class="drow head"><span>제목</span><span>상태</span><span>결재</span><span>작성</span><span>담당</span><span>종류</span><span>수정</span></div>`
+      + shown.map(x => `<button type="button" class="drow ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
+        <span class="dt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg>${esc(x.title)} <small>D${x.no}</small></span>
+        <span>${stPill(x.status)}</span><span class="dm">${esc(stageText(x))}</span>
+        <span class="dm">${esc(x.authorName)}</span><span class="dm">${esc(x.assigneeName || '')}</span>
+        <span class="dm">${esc(x.kind)}</span><span class="dm">${esc(ago(x.updatedAt))}</span></button>`).join('')
+      + (shown.length ? '' : '<div class="dtable-empty">문서가 없어요. AI에게 "보고서로 써 줘"라고 하거나 새 문서를 만들어 보세요.</div>')
+      + '<button type="button" class="dtable-new" data-dnew>＋ 새 문서</button>';
+  } else {
+    $('board').innerHTML = d.statuses.map(st => {
+      const items = shown.filter(x => x.status === st);
+      return `<section class="col" data-st="${st}"><div class="col-head"><i></i>${st}<span class="n">${items.length}</span></div><div class="col-list">${items.map(x => `
+        <button type="button" class="dcard ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
+          <b>${esc(x.title)}</b>
+          <span class="meta"><span class="tag">D${x.no}</span><span class="tag">${esc(x.kind)}</span>${stageText(x) ? `<span class="tag ${x.stage === 5 ? 'me' : 'stage'}">${esc(stageText(x))}</span>` : ''}</span>
+          <span class="meta">${esc(x.authorName)}${x.assigneeName && x.assigneeName !== x.authorName ? ` → ${esc(x.assigneeName)}` : ''} · ${esc(ago(x.updatedAt))}</span>
+        </button>`).join('') || '<div class="col-empty">없음</div>'}</div></section>`;
+    }).join('');
+  }
+}
+$('docs-filter').addEventListener('click', e => { const b = e.target.closest('[data-df]'); if (b) { docsFilter = b.dataset.df; docsKey = ''; renderDocs(); } });
+$('docs-views').addEventListener('click', e => { const b = e.target.closest('[data-dv]'); if (b) { docsView = ui.docsView = b.dataset.dv; saveUi(); docsKey = ''; renderDocs(); } });
+$('docs-list').addEventListener('click', e => {
+  if (e.target.closest('[data-dnew]')) return newDoc();
+  const c = e.target.closest('[data-doc]'); if (c) openDoc(c.dataset.doc);
+});
+
+// 문서용 마크다운: 제목(#·##·###), 목록(-·1.·체크), 인용(>), 구분선(---), 굵게(**), 형광펜(==), 밑줄(__), 코드, @부르기.
+// 먼저 이스케이프해서 안전하게.
+function docInline(t) {
+  return t.replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/==([^=]+)==/g, '<mark>$1</mark>')
+    .replace(/__([^_]+)__/g, '<u>$1</u>')
+    .replace(/(^|[\s(])@([가-힣A-Za-z0-9_]+)/g, '$1<span class="mention">@$2</span>');
+}
+function mdHtml(src) {
+  const lines = esc(src || '').split('\n');
+  let out = '', list = '', code = false, quote = [];
+  const endList = () => { if (list) { out += `</${list}>`; list = ''; } };
+  const endQuote = () => { if (quote.length) { out += `<blockquote>${quote.map(docInline).join('<br>')}</blockquote>`; quote = []; } };
+  for (const l of lines) {
+    if (/^```/.test(l)) { endList(); endQuote(); out += code ? '</pre>' : '<pre>'; code = !code; continue; }
+    if (code) { out += l + '\n'; continue; }
+    const q = l.match(/^&gt;\s?(.*)/);
+    if (q) { endList(); quote.push(q[1]); continue; }
+    endQuote();
+    const chk = l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/);
+    const li = l.match(/^\s*[-*]\s+(.*)/);
+    const ol = l.match(/^\s*\d+[.)]\s+(.*)/);
+    if (chk || li || ol) {
+      const tag = ol ? 'ol' : 'ul';
+      if (list !== tag) { endList(); out += `<${tag}${chk ? ' class="checks"' : ''}>`; list = tag; }
+      out += chk ? `<li class="${chk[1] === ' ' ? '' : 'done'}"><span class="box"></span>${docInline(chk[2])}</li>` : `<li>${docInline((ol || li)[1])}</li>`;
+      continue;
+    }
+    endList();
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { out += '<hr>'; continue; }
+    const h = l.match(/^(#{1,3})\s+(.*)/);
+    if (h) out += `<h${h[1].length}>${docInline(h[2])}</h${h[1].length}>`;
+    else if (l.trim()) out += `<p>${docInline(l)}</p>`;
+  }
+  endList(); endQuote();
+  if (code) out += '</pre>';
+  return out || '<p class="muted">내용이 없어요.</p>';
+}
+// 결재선의 단계들: 지정한 결재선이 있으면 그 직급만, 없으면 높은 직급 모두 + 대표
+function routeSteps(route, start, has) {
+  if (route && route.length) return route.filter(r => r > start && (r === 5 || has.has(r)));
+  return [1, 2, 3, 4].filter(r => r > start && has.has(r)).concat(5);
+}
+function routeLabel(route) {
+  if (!route || !route.length) return '직급 순서대로 대표까지';
+  const last = route[route.length - 1];
+  return route.length === 1 && last === 5 ? '대표에게 바로' : `${route.map(r => RANK_NAMES[r]).join(' › ')}${last === 5 ? '' : '에서 끝'}`;
+}
+// 편집할 때 결재선 고르기: 직급 칩을 켜고 끈다. 모두 끄면 자동.
+function routePicker(route) {
+  const on = new Set(route || []);
+  return `<span class="route-pick" id="df-route">${[2, 3, 4, 5].map(r => `<button type="button" data-rk="${r}" class="${on.has(r) ? 'on' : ''}">${RANK_NAMES[r]}</button>`).join('')}
+    <small class="muted" id="df-route-label">${esc(routeLabel(route))}</small></span>`;
+}
+const pickedRoute = () => [...document.querySelectorAll('#df-route [data-rk].on')].map(b => Number(b.dataset.rk));
+// 결재 줄: 작성자 → 직급들 → 대표 (사람이 있는 직급만)
+function chainHtml(x) {
+  const has = new Set(docsData.members.map(m => m.rank));
+  const start = Math.max(x.author === 'me' ? 0 : (docMemberLook(x.author).rank || 1), x.assignee ? (docMemberLook(x.assignee).rank || 1) : 0);
+  const steps = routeSteps(x.route, start, has);
+  const cur = x.status === '검토 중' ? x.stage : x.status === '완료' ? 6 : 0;
+  return `<span class="chain"><span class="done">${esc(x.authorName)}</span>${steps.map(r => `<em>›</em><span class="${r === cur ? 'now' : cur > r ? 'done' : ''}">${RANK_NAMES[r]}</span>`).join('')}</span>`;
+}
+function memberOptions(sel) {
+  return `<option value="">비어 있음</option>` + docsData.members.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)} (${RANK_NAMES[m.rank]})</option>`).join('');
+}
+function showDocPage(on) {
+  $('docs').classList.toggle('page', on);
+  $('docs-list').hidden = on;
+  $('doc-page').hidden = !on;
+  if (!on) { openDocNo = null; docEditing = false; docsKey = ''; renderDocs(); }
+  $('docs').scrollTop = 0;
+}
+async function openDoc(no, { editing = false } = {}) {
+  if (!docsOn) openDocs();
+  const res = await fetch(`/api/docs/${no}`);
+  const data = await res.json().catch(() => ({}));
+  if (!data.doc) return toast(data.error || '문서를 찾지 못했어요', true);
+  if (!docsData) { const r = await fetch('/api/docs'); docsData = await r.json(); }
+  openDocNo = data.doc.no;
+  openDocAt = data.doc.updatedAt;
+  docEditing = editing;
+  drawDoc(data.doc);
+  showDocPage(true);
+}
+function whoIcon(id, name) {
+  if (id === 'me') return `<span class="role-ini">나</span>`;
+  return roleIcon({ ...docMemberLook(id), name });
+}
+function drawDoc(x) {
+  const ed = docEditing;
+  const review = x.status === '검토 중';
+  const canSubmit = ['시작 전', '진행 중', '보류'].includes(x.status) && (x.author !== 'me' || x.assignee);
+  const crumb = `<div class="crumb"><button type="button" data-dact="back">문서함</button><span>/</span><span>${esc(x.title)}</span>
+    <span class="acts">${ed ? '<button type="button" class="ghost" data-dact="view">취소</button><button type="button" class="primary" data-dact="save">저장</button>'
+      : `${canSubmit ? '<button type="button" class="ghost" data-dact="submit">검토 올리기</button>' : ''}<button type="button" class="ghost" data-dact="edit">편집</button><button type="button" class="ghost" data-dact="delete" style="color:var(--error)">삭제</button>`}</span></div>`;
+  const props = `<dl class="props">
+    <dt>상태</dt><dd>${ed ? `<select id="df-status">${docsData.statuses.map(k => `<option ${k === x.status ? 'selected' : ''}>${k}</option>`).join('')}</select>` : stPill(x.status)}</dd>
+    <dt>결재</dt><dd>${ed ? routePicker(x.route) : chainHtml(x)}</dd>
+    <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}</dd>
+    <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee || (x.author !== 'me' ? x.author : null))}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}` : x.author !== 'me' ? `${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}` : '<span class="muted">비어 있음</span>')}</dd>
+    <dt>종류</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
+    ${x.team ? `<dt>팀</dt><dd><span class="st">${esc(x.team)}</span></dd>` : ''}
+    ${x.roomName ? `<dt>방</dt><dd>${esc(x.roomName)}</dd>` : ''}
+    <dt>수정</dt><dd class="muted">${esc(ago(x.updatedAt))}</dd>
+  </dl>`;
+  const decide = review && !ed ? `<div class="decide"><span>${x.stage === 5 ? '내가 확인할 차례예요.' : `지금 ${esc(x.reviewers.join(', ') || x.stageName)} 검토 중이에요. 바로 결정해도 돼요.`}</span>
+    <button type="button" class="ghost" data-dact="changes">수정 요청</button><button type="button" class="primary" data-dact="approve">승인</button></div>` : '';
+  $('doc-page').innerHTML = crumb
+    + (ed ? `<input class="ptitle" id="df-title" value="${esc(x.title)}" placeholder="제목 없음">` : `<h1 class="ptitle">${esc(x.title)}</h1>`)
+    + props + decide + '<hr>'
+    + (ed ? `<textarea class="pedit" id="df-body" placeholder="내용을 써요. # 제목, - 목록, **굵게**를 쓸 수 있어요.">${esc(x.body || '')}</textarea>` : `<div class="pbody">${mdHtml(x.body)}</div>`)
+    + (ed ? '' : `<div class="psec">댓글 ${x.comments.length || ''}</div>
+      ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b><small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${docInline(esc(c.text))}</div></div></div>`).join('')}
+      <div class="pfoot"><div class="dc-wrap"><textarea id="dc-text" placeholder="댓글이나 지시를 남겨요. @로 멤버를 부를 수 있어요. 수정 요청을 누르면 이 내용이 담당자에게 전달돼요."></textarea><div class="mention-pop" id="dc-pop" hidden></div></div>
+        <div class="row"><button type="button" class="primary" data-dact="comment">댓글 남기기</button></div></div>
+      <div class="psec">기록</div>
+      <ul class="phist">${x.history.slice().reverse().map(h => `<li>${whoIcon(h.who, h.whoName)}<span><b>${esc(h.whoName)}</b> ${esc(h.action)}${h.note ? `<span class="hn">${esc(h.note)}</span>` : ''}</span><small>${esc(ago(h.at))}</small></li>`).join('')}</ul>`);
+}
+async function docAct(no, act, body) {
+  const res = await postJson(`/api/docs/${no}/${act}`, body);
+  if (res.error) { toast(res.error, true); return null; }
+  docsKey = ''; refresh();
+  return res.doc;
+}
+function newDoc() {
+  openDocNo = null; docEditing = true;
+  $('doc-page').innerHTML = `<div class="crumb"><button type="button" data-dact="back">문서함</button><span>/</span><span>새 문서</span>
+    <span class="acts"><button type="button" class="ghost" data-dact="back">취소</button><button type="button" class="primary" data-dact="new-save">만들기</button></span></div>
+    <input class="ptitle" id="df-title" placeholder="제목 없음">
+    <dl class="props">
+      <dt>담당</dt><dd><select id="df-assignee">${memberOptions(null)}</select></dd>
+      <dt>종류</dt><dd><select id="df-kind">${docsData.kinds.map(k => `<option>${k}</option>`).join('')}</select></dd>
+      <dt>결재</dt><dd>${routePicker(null)}</dd>
+    </dl><hr>
+    <textarea class="pedit" id="df-body" placeholder="내용이나 지시를 써요. 담당 AI를 고르면 이걸 지시로 보고 문서를 써서 결재로 올려요."></textarea>`;
+  showDocPage(true);
+  $('df-title').focus();
+}
+// @부르기 자동완성 (문서 댓글칸)
+const dcPop = { items: [], index: 0, start: -1 };
+function dcMentionUpdate() {
+  const ta = $('dc-text'); const pop = $('dc-pop');
+  if (!ta || !pop || !docsData) return;
+  const before = ta.value.slice(0, ta.selectionStart);
+  const m = before.match(/(^|\s)@([가-힣A-Za-z0-9_]*)$/);
+  if (!m) { pop.hidden = true; dcPop.start = -1; return; }
+  const q = m[2].toLowerCase();
+  dcPop.items = docsData.members.filter(x => x.name.toLowerCase().includes(q)).sort((a, b) => b.rank - a.rank).slice(0, 8);
+  if (!dcPop.items.length) { pop.hidden = true; return; }
+  dcPop.start = before.length - m[2].length - 1;
+  dcPop.index = Math.min(dcPop.index, dcPop.items.length - 1);
+  pop.innerHTML = dcPop.items.map((x, i) => `<div class="opt ${i === dcPop.index ? 'sel' : ''}" data-i="${i}">${roleIcon(x)}<div><div>${esc(x.name)}</div><small>${RANK_NAMES[x.rank]}${x.native ? ' · 내 맥' : ''}</small></div></div>`).join('');
+  pop.hidden = false;
+}
+function dcMentionPick(i) {
+  const ta = $('dc-text'); const x = dcPop.items[i];
+  if (!ta || !x || dcPop.start < 0) return;
+  const end = ta.selectionStart;
+  ta.value = ta.value.slice(0, dcPop.start) + '@' + x.name + ' ' + ta.value.slice(end);
+  const pos = dcPop.start + x.name.length + 2;
+  ta.setSelectionRange(pos, pos); ta.focus();
+  $('dc-pop').hidden = true; dcPop.start = -1;
+}
+$('doc-page').addEventListener('input', e => { if (e.target.id === 'dc-text') { dcPop.index = 0; dcMentionUpdate(); } });
+$('doc-page').addEventListener('keydown', e => {
+  if (e.target.id !== 'dc-text' || $('dc-pop').hidden) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); dcPop.index = (dcPop.index + (e.key === 'ArrowDown' ? 1 : dcPop.items.length - 1)) % dcPop.items.length; dcMentionUpdate(); }
+  else if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) { e.preventDefault(); dcMentionPick(dcPop.index); }
+  else if (e.key === 'Escape') { e.stopPropagation(); $('dc-pop').hidden = true; }
+});
+$('doc-page').addEventListener('mousedown', e => {
+  const o = e.target.closest('#dc-pop .opt');
+  if (o) { e.preventDefault(); dcMentionPick(Number(o.dataset.i)); }
+});
+$('doc-page').addEventListener('click', async e => {
+  const rk = e.target.closest('#df-route [data-rk]');
+  if (rk) { rk.classList.toggle('on'); $('df-route-label').textContent = routeLabel(pickedRoute()); return; }
+  const b = e.target.closest('[data-dact]');
+  if (!b) return;
+  const act = b.dataset.dact;
+  const no = openDocNo;
+  const note = () => ($('dc-text') ? $('dc-text').value.trim() : '');
+  if (act === 'back') return showDocPage(false);
+  if (act === 'view') return openDoc(no);
+  if (act === 'edit') return openDoc(no, { editing: true });
+  if (act === 'new-save') {
+    const title = $('df-title').value.trim();
+    if (!title) { $('df-title').focus(); return toast('제목을 적어 주세요', true); }
+    const res = await postJson('/api/docs', { title, body: $('df-body').value, kind: $('df-kind').value, assignee: $('df-assignee').value || null, route: pickedRoute() });
+    if (res.error) return toast(res.error, true);
+    toast(res.doc.assigneeName ? `${res.doc.assigneeName}에게 맡겼어요` : '문서를 만들었어요');
+    docsKey = ''; refresh();
+    return openDoc(res.doc.no);
+  }
+  let doc = null;
+  if (act === 'save') {
+    doc = await docAct(no, 'edit', { title: $('df-title').value.trim(), body: $('df-body').value, kind: $('df-kind').value, status: $('df-status').value, assignee: $('df-assignee').value || null, route: pickedRoute() });
+    if (doc) docEditing = false;
+  }
+  else if (act === 'approve') { doc = await docAct(no, 'approve', { note: note() }); if (doc) toast('승인했어요'); }
+  else if (act === 'changes') {
+    if (!note()) { $('dc-text').focus(); $('dc-text').scrollIntoView({ block: 'center' }); return toast('무엇을 고칠지 댓글 칸에 적고 다시 눌러 주세요', true); }
+    doc = await docAct(no, 'changes', { note: note() }); if (doc) toast('수정을 요청했어요');
+  }
+  else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
+  else if (act === 'comment') { if (!note()) return; doc = await docAct(no, 'comment', { text: note() }); }
+  else if (act === 'delete') {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 삭제'; return; }
+    if (await docAct(no, 'delete', {})) { showDocPage(false); toast('문서를 지웠어요'); }
+    return;
+  }
+  if (doc) { openDocAt = doc.updatedAt; drawDoc(doc); }
+});
+$('modal-box').addEventListener('change', async e => {
+  const tm = e.target.closest('[data-team-id]');
+  if (tm) {
+    const res = await postJson('/api/roles', { id: tm.dataset.teamId, team: tm.value.trim() });
+    if (res.error) return toast(res.error, true);
+    toast(tm.value.trim() ? `${tm.value.trim()}으로 정했어요` : '팀을 비웠어요');
+    docsKey = ''; refresh();
+    return;
+  }
+  const sel = e.target.closest('[data-role-id]');
+  if (!sel) return;
+  const res = await postJson('/api/roles', { id: sel.dataset.roleId, rank: Number(sel.value) });
+  if (res.error) return toast(res.error, true);
+  toast('직급을 바꿨어요');
+  docsKey = ''; refresh();
+  openRoles();
+});
+$('docs-new').addEventListener('click', async () => {
+  if (!docsData) { const r = await fetch('/api/docs'); docsData = await r.json(); }
+  if (!docsOn) openDocs();
+  newDoc();
+});
+
+// 직급 목록: 높은 직급부터, 같은 직급이면 내 맥 AI 먼저. 아바타는 앱 아이콘으로 통일.
+function roleIcon(m) {
+  const n = (m.name || '').toLowerCase();
+  const hit = APPS.find(a => a.name === m.name || a.aliases.includes(n));
+  const key = m.app || nativeIcon(m.id) || (hit && hit.key);
+  if (key) return `<img class="app-icon" src="/apps/${key}.png" alt="">`;
+  return `<span class="role-ini">${esc((m.name || '?').slice(0, 1))}</span>`;
+}
+async function openRoles() {
+  const r = await fetch('/api/roles'); const data = await r.json();
+  const list = data.members.slice().sort((a, b) => b.rank - a.rank || (b.native - a.native) || a.name.localeCompare(b.name, 'ko'));
+  let html = '', last = 0;
+  for (const m of list) {
+    if (m.rank !== last) { html += `<div class="role-group">${RANK_NAMES[m.rank]}</div>`; last = m.rank; }
+    html += `<div class="role-row">${roleIcon(m)}<span>${esc(m.name)}${m.native ? ' <span class="muted" style="font-size:12px">· 내 맥</span>' : ''}</span>
+      <input data-team-id="${m.id}" value="${esc(m.team || '')}" placeholder="팀 없음" list="team-list">
+      <select data-role-id="${m.id}">${[4, 3, 2, 1].map(k => `<option value="${k}" ${k === m.rank ? 'selected' : ''}>${RANK_NAMES[k]}</option>`).join('')}</select></div>`;
+  }
+  openModal(`<h4>직급</h4>
+    <p class="muted" style="font-size:13px">문서는 쓴 AI보다 높은 직급 순서로 검토가 올라가고, 마지막은 대표(나)가 확인해요. 팀을 정하면 같은 팀(또는 팀 없는 공통 멤버)만 검토해요. 같은 직급이 없으면 건너뛰어요.</p>
+    <datalist id="team-list">${(data.teams || []).map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+    <div style="display:grid;gap:8px">${html}</div>
+    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`, { wide: true });
+}
+$('docs-roles').addEventListener('click', openRoles);
+
+$('rooms').addEventListener('click', e => {
+  const more = e.target.closest('[data-room-more]');
+  if (more) { e.stopPropagation(); return roomMenu(more.dataset.roomMore); }
+  const r = e.target.closest('[data-room]');
+  if (r) { switchRoom(r.dataset.room); setRooms(false); }
+});
+$('rooms').addEventListener('keydown', e => {
+  const r = e.target.closest('[data-room]');
+  if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); switchRoom(r.dataset.room); }
+});
+function newRoomModal() {
+  openModal(`
+    <h4>새 방 만들기</h4>
+    <input id="new-room-input" placeholder="예: 면접 준비, 엑셀 작업" maxlength="30">
+    <ul class="modal-list"><li>클로드·GPT·안티그래비티는 새 방에도 바로 들어와 있어요. 대화 기억은 방마다 따로예요.</li>
+      <li>초대한 AI는 방마다 따로 초대해요.</li></ul>
+    <div class="modal-actions">
+      <button type="button" class="ghost" data-modal="cancel">취소</button>
+      <button type="button" class="primary" data-modal="create-room">만들기</button>
+    </div>`);
+  const input = $('new-room-input');
+  input.focus();
+  input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) document.querySelector('[data-modal="create-room"]').click(); });
+}
+async function createRoom() {
+  const name = $('new-room-input').value.trim();
+  if (!name) { toast('방 이름을 적어 주세요', true); return; }
+  const data = await postJson('/api/rooms', { name });
+  if (data.error) return toast(data.error, true);
+  closeModal();
+  setRooms(false);
+  switchRoom(data.id);
+  toast(`'${name}' 방을 만들었어요`);
+}
+function roomMenu(id) {
+  const r = roomsList.find(x => x.id === id);
+  if (!r) return;
+  const only = roomsList.length <= 1;
+  openModal(`
+    <h4>${esc(r.name)}</h4>
+    <div class="profile-actions">
+      <button type="button" data-modal="room-rename" data-id="${id}">이름 바꾸기</button>
+      <button type="button" class="danger" data-modal="room-delete" data-id="${id}" ${only ? 'disabled' : ''}>방 지우기 ${only ? '<small>방이 하나뿐이라 지울 수 없어요</small>' : ''}</button>
+    </div>
+    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`);
+}
+$('room-add').addEventListener('click', newRoomModal);
+$('wipe-all-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if ($('wipe-all-name').value.trim() !== room.name) return toast(`방 이름 '${room.name}'을(를) 그대로 적어 주세요`, true);
+  const data = await postJson(`/api/rooms/${ROOM}/wipe-all`, { confirm: room.name });
+  if (data.error) return toast(data.error, true);
+  $('wipe-all-name').value = '';
+  closeSettings(); logKey = threadKey = ''; threadId = null; render(data);
+  toast(`대화 ${data.wiped}개를 모두 지웠어요`);
+});
+
+// 설정: 왼쪽 메뉴를 누르면 오른쪽에 그 항목
+function setCat(cat) {
+  document.querySelectorAll('.set-nav [data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
+  document.querySelectorAll('.set-cat').forEach(c => { c.hidden = c.dataset.cat !== cat; });
+  if (cat === 'phone') drawWebNotify();
+  if (cat === 'usage') loadLimits(true).then(() => { toolbarKey = ''; if (room) renderToolbar(); });
+}
+document.querySelector('.set-nav').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) setCat(b.dataset.cat); });
+$('set-onb').addEventListener('click', () => { $('settings-modal').hidden = true; startOnboarding(); });
+$('set-help').addEventListener('click', () => { $('settings-modal').hidden = true; helpModal(); });
+
+// 방 목록 서랍 (좁은 화면)
+function setRooms(open) {
+  document.body.classList.toggle('rooms-open', open);
+  $('scrim').hidden = !open;
+}
+$('rooms-toggle').addEventListener('click', () => setRooms(!document.body.classList.contains('rooms-open')));
+$('scrim').addEventListener('click', () => setRooms(false));
+$('rooms').addEventListener('click', () => setRooms(false));
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('rooms-open')) setRooms(false); });
+
+// 방 이름 바꾸기
+function renameModal() {
+  openModal(`
+    <h4>방 이름 바꾸기</h4>
+    <input id="room-rename-input" value="${esc(room.name)}" maxlength="30">
+    <div class="muted" style="font-size:12px">초대한 AI에게도 다음에 방을 확인할 때 알려 줘요.</div>
+    <div class="modal-actions">
+      <button type="button" class="ghost" data-modal="cancel">취소</button>
+      <button type="button" class="primary" data-modal="save-room-name">저장</button>
+    </div>`);
+  const input = $('room-rename-input');
+  input.focus(); input.select();
+  input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) document.querySelector('[data-modal="save-room-name"]').click(); });
+}
+async function renameRoom(name) {
+  name = name.trim();
+  if (!name || name === room.name) return true;
+  const data = await postJson(`/api/rooms/${ROOM}/rename`, { name });
+  if (data.error) { toast(data.error, true); return false; }
+  render(data);
+  toast('방 이름을 바꿨어요');
+  return true;
+}
+$('room-name').addEventListener('click', renameModal);
+$('rename-form').addEventListener('submit', e => { e.preventDefault(); renameRoom($('rename-room').value); });
+
+// 입력창의 + 메뉴 · @ 버튼
+let plusFor = null; // 어느 입력창의 + 인지
+const composers = {};
+function openPlus(btn, which) {
+  const menu = $('plus-menu');
+  if (!menu.hidden && plusFor === which) { menu.hidden = true; return; }
+  plusFor = which;
+  menu.querySelector('[data-main-only]').hidden = which !== 'main';
+  menu.hidden = false;
+  const r = btn.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
+  menu.style.top = (r.top - menu.offsetHeight - 8) + 'px';
+}
+$('plus-btn').addEventListener('click', e => openPlus(e.currentTarget, 'main'));
+$('thread-plus-btn').addEventListener('click', e => openPlus(e.currentTarget, 'thread'));
+document.addEventListener('mousedown', e => {
+  if (!$('plus-menu').hidden && !e.target.closest('#plus-menu, #plus-btn, #thread-plus-btn')) $('plus-menu').hidden = true;
+});
+function startMention(which) {
+  const input = which === 'thread' ? $('thread-input') : $('input');
+  const v = input.value;
+  input.value = v + (v && !/\s$/.test(v) ? ' @' : '@');
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  input.dispatchEvent(new Event('input'));
+}
+$('at-btn').addEventListener('click', () => startMention('main'));
+$('thread-at-btn').addEventListener('click', () => startMention('thread'));
+$('plus-menu').addEventListener('click', e => {
+  const b = e.target.closest('button[data-plus]');
+  if (!b) return;
+  $('plus-menu').hidden = true;
+  const act = b.dataset.plus;
+  if (act === 'photo') return $(plusFor === 'thread' ? 'thread-attach-input' : 'attach-input').click();
+  if (act === 'mention') return startMention(plusFor);
+  if (act === 'summary') {
+    document.querySelector('#notes-tabs button[data-tab="todos"]').click();
+    toggleNotes(true);
+    $('summary-agent').focus();
+  }
+});
+$('friends-toggle').addEventListener('click', () => {
+  if (isMobile()) { // 휴대폰: 친구 목록을 전체 화면으로 열기
+    document.body.classList.remove('notes-open');
+    document.body.classList.add('friends-open');
+    return;
+  }
+  document.body.classList.toggle('friends-hidden');
+  syncFriendsToggle();
+  saveUi();
+});
+$('friends-close').addEventListener('click', () => document.body.classList.remove('friends-open'));
+$('font-size').addEventListener('click', e => {
+  const b = e.target.closest('button[data-fs]');
+  if (!b) return;
+  ui.fontSize = Number(b.dataset.fs);
+  applyFontSize();
+  saveUi();
+});
+applyFontSize();
+syncFriendsToggle();
