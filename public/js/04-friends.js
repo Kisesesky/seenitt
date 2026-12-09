@@ -22,7 +22,7 @@ function renderFriends(onMac) {
   $('native-list').innerHTML = room.agents.map(a => {
     const [st, label] = nativeState(a);
     return `<div class="friend" title="${esc(a.name)} · ${esc(label)}"><div class="friend-main" data-profile="${a.id}">${charEl(a.id, st)}
-      <div><div class="friend-name" style="--c:${colorOf(a.id)}">${appIcon(a.id)}${esc(a.name)}</div></div>
+      <div><div class="friend-name" style="--c:${colorOf(a.id)}">${appIcon(a.id)}${esc(a.name)}</div><div class="friend-sub" data-sub="${a.id}">${esc(friendSub(a.id))}</div></div>
       ${moreBtn(a.id)}</div></div>`;
   }).join('');
 
@@ -31,10 +31,30 @@ function renderFriends(onMac) {
   $('guest-list').innerHTML = guests.length ? guests.map(g => {
     const [st, label] = guestState(g);
     return `<div class="friend" title="${esc(g.name)} · ${esc(label)}"><div class="friend-main" data-profile="${g.id}">${charEl(g.id, st)}
-      <div><div class="friend-name" style="--c:${colorOf(g.id)}">${appIcon(g.id)}${esc(g.name)}</div></div>
+      <div><div class="friend-name" style="--c:${colorOf(g.id)}">${appIcon(g.id)}${esc(g.name)}</div><div class="friend-sub" data-sub="${g.id}">${esc(friendSub(g.id))}</div></div>
       ${moreBtn(g.id)}</div></div>`;
   }).join('') : `<div class="friend muted" style="font-size:13px">아직 없어요. 위의 <b>친구 초대</b>로 피클 같은 AI를 불러 보세요.</div>`;
 }
+
+// 친구 이름 아래 한 줄: 상태 · 마지막 활동 ('3분 전'). 1분마다 글자만 바꾼다 (목록을 다시 그리지 않음)
+function friendSub(id) {
+  const a = room.agents.find(x => x.id === id);
+  if (a) {
+    const [st, label] = nativeState(a);
+    if (st !== 'ok') return label;
+    const last = [...room.messages].reverse().find(m => m.author === id && !m.deleted);
+    return last ? `대기 · ${ago(last.at)} 말함` : label;
+  }
+  const g = activeGuests().find(x => x.id === id);
+  return g ? guestState(g)[1] : '';
+}
+setInterval(() => {
+  if (!room) return;
+  document.querySelectorAll('.friend-sub[data-sub]').forEach(el => {
+    const t = friendSub(el.dataset.sub);
+    if (el.textContent !== t) el.textContent = t;
+  });
+}, 60000);
 
 async function onSideClick(e) {
   const t = e.target.closest('button');

@@ -56,9 +56,9 @@ const ICON = {
 const REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '✅'];
 let threadId = null; // 열려 있는 댓글 스레드의 원글 id
 
-const myName = () => (room && room.me && room.me.name) || '나';
+const myName = () => (room && room.me && room.me.name) || (typeof docsData !== 'undefined' && docsData && docsData.me && docsData.me.name) || '나';
 function myAvatar(extra = '') {
-  const me = (room && room.me) || {};
+  const me = (room && room.me) || (typeof docsData !== 'undefined' && docsData && docsData.me) || {};
   if (me.photo) return `<span class="char me-photo"${extra}><img class="photo" src="/avatars/${me.photo}" alt=""></span>`;
   if (me.look) return `<span class="char"${extra}>${charSvg(me.look)}</span>`;
   return `<span class="char me-av"${extra} aria-hidden="true">나</span>`;
@@ -298,7 +298,7 @@ function pollHtml(m, poll) {
     ${rows.map((r, i) => `<button type="button" class="poll-opt ${r.who.includes('me') ? 'on' : ''}" data-act="vote" data-id="${m.id}" data-opt="${esc(r.opt)}">
       <span class="poll-bar" style="width:${total ? Math.round(r.who.length / total * 100) : 0}%"></span>
       <span class="poll-label">${i + 1}. ${esc(r.opt)}</span>
-      <span class="poll-who">${r.who.map(id => id === 'me' ? '<span class="role-ini">나</span>' : charEl(id, null, nameOf(id))).join('')}<b>${r.who.length}</b></span>
+      <span class="poll-who">${r.who.map(id => id === 'me' ? myAvatar() : charEl(id, null, nameOf(id))).join('')}<b>${r.who.length}</b></span>
     </button>`).join('')}
     <div class="poll-foot muted">${total}명 참여 · AI는 "[투표 #${noOf(m.id)}] 항목"으로 답해요</div></div>`;
 }

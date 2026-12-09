@@ -69,7 +69,7 @@ function renderDocs() {
       + shown.map(x => `<button type="button" class="drow ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
         <span class="dt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg><span class="dt-title">${esc(x.title)}</span> <small>D${x.no}</small>${x.deleteRequest ? '<span class="st del-tag">삭제 요청</span>' : ''}</span>
         <span>${stPill(x.status)}</span><span class="dm">${esc(stageText(x))}</span>
-        <span class="dm">${esc(x.authorName)}</span><span class="dm">${esc(x.assigneeName || '')}</span>
+        <span class="dm">${esc(x.authorName)}${crownIf(x.author)}</span><span class="dm">${esc(x.assigneeName || '')}${x.assigneeName ? crownIf(x.assignee) : ''}</span>
         <span class="dm">${esc(x.kind)}</span><span class="dm">${esc(ago(x.updatedAt))}</span></button>`).join('')
       + (shown.length ? '' : '<div class="dtable-empty">문서가 없어요. AI에게 "보고서로 써 줘"라고 하거나 새 문서를 만들어 보세요.</div>')
       + '<button type="button" class="dtable-new" data-dnew>＋ 새 문서</button>';
@@ -80,7 +80,7 @@ function renderDocs() {
         <button type="button" class="dcard ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
           <b>${esc(x.title)}</b>
           <span class="meta"><span class="tag">D${x.no}</span><span class="tag">${esc(x.kind)}</span>${stageText(x) ? `<span class="tag ${x.stage === 5 ? 'me' : 'stage'}">${esc(stageText(x))}</span>` : ''}</span>
-          <span class="meta">${esc(x.authorName)}${x.assigneeName && x.assigneeName !== x.authorName ? ` → ${esc(x.assigneeName)}` : ''} · ${esc(ago(x.updatedAt))}</span>
+          <span class="meta">${esc(x.authorName)}${crownIf(x.author)}${x.assigneeName && x.assigneeName !== x.authorName ? ` → ${esc(x.assigneeName)}${crownIf(x.assignee)}` : ''} · ${esc(ago(x.updatedAt))}</span>
         </button>`).join('') || '<div class="col-empty">없음</div>'}</div></section>`;
     }).join('');
   }
@@ -178,8 +178,10 @@ async function openDoc(no, { editing = false } = {}) {
   drawDoc(data.doc);
   showDocPage(true);
 }
+// 대표(방 주인)면 이름 옆 왕관
+const crownIf = id => (id === 'me' ? ownerBadge() : '');
 function whoIcon(id, name) {
-  if (id === 'me') return `<span class="role-ini">나</span>`;
+  if (id === 'me') return myAvatar(' title="나"');
   return roleIcon({ ...docMemberLook(id), name });
 }
 function drawDoc(x) {
@@ -193,7 +195,7 @@ function drawDoc(x) {
     <dt>상태</dt><dd>${ed ? `<select id="df-status">${docsData.statuses.map(k => `<option ${k === x.status ? 'selected' : ''}>${k}</option>`).join('')}</select>` : stPill(x.status)}</dd>
     <dt>결재</dt><dd>${ed ? routePicker(x.route) : chainHtml(x)}</dd>
     <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}${x.author === 'me' ? ownerBadge() : ''}</dd>
-    <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee || (x.author !== 'me' ? x.author : null))}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}` : x.author !== 'me' ? `${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}` : '<span class="muted">비어 있음</span>')}</dd>
+    <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee || (x.author !== 'me' ? x.author : null))}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}${crownIf(x.assignee)}` : x.author !== 'me' ? `${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}` : '<span class="muted">비어 있음</span>')}</dd>
     <dt>종류</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
     ${x.source ? `<dt>원글</dt><dd><button type="button" class="doc-link" data-dact="source">#${x.source.no} 대화 글로 가기</button></dd>` : ''}
     ${x.team ? `<dt>팀</dt><dd><span class="st">${esc(x.team)}</span></dd>` : ''}
@@ -209,11 +211,11 @@ function drawDoc(x) {
     + props + delReq + decide + '<hr>'
     + (ed ? `<textarea class="pedit" id="df-body" placeholder="내용을 써요. # 제목, - 목록, **굵게**를 쓸 수 있어요.">${esc(x.body || '')}</textarea>` : `<div class="pbody">${mdHtml(x.body)}</div>`)
     + (ed ? '' : `<div class="psec">댓글 ${x.comments.length || ''}</div>
-      ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b><small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${docInline(esc(c.text))}</div></div></div>`).join('')}
+      ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b>${crownIf(c.who)}<small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${docInline(esc(c.text))}</div></div></div>`).join('')}
       <div class="pfoot"><div class="dc-wrap"><textarea id="dc-text" placeholder="댓글이나 지시를 남겨요. @로 멤버를 부를 수 있어요. 수정 요청을 누르면 이 내용이 담당자에게 전달돼요."></textarea><div class="mention-pop" id="dc-pop" hidden></div></div>
         <div class="row"><button type="button" class="primary" data-dact="comment">댓글 남기기</button></div></div>
       <div class="psec">기록</div>
-      <ul class="phist">${x.history.slice().reverse().map(h => `<li>${whoIcon(h.who, h.whoName)}<span><b>${esc(h.whoName)}</b> ${esc(h.action)}${h.note ? `<span class="hn">${esc(h.note)}</span>` : ''}</span><small>${esc(ago(h.at))}</small></li>`).join('')}</ul>`);
+      <ul class="phist">${x.history.slice().reverse().map(h => `<li>${whoIcon(h.who, h.whoName)}<span><b>${esc(h.whoName)}</b>${crownIf(h.who)} ${esc(h.action)}${h.note ? `<span class="hn">${esc(h.note)}</span>` : ''}</span><small>${esc(ago(h.at))}</small></li>`).join('')}</ul>`);
 }
 async function docAct(no, act, body) {
   const res = await postJson(`/api/docs/${no}/${act}`, body);
@@ -357,7 +359,7 @@ function roleIcon(m) {
 async function openRoles() {
   const r = await fetch('/api/roles'); const data = await r.json();
   const list = data.members.slice().sort((a, b) => b.rank - a.rank || (b.native - a.native) || a.name.localeCompare(b.name, 'ko'));
-  let html = `<div class="role-group">대표</div><div class="role-row"><span class="role-ini">나</span><span>${esc((room && room.me && room.me.name) || '나')} ${ownerBadge()}</span><span></span><span class="muted" style="font-size:12px">방 주인</span></div>`, last = 0;
+  let html = `<div class="role-group">대표</div><div class="role-row">${myAvatar()}<span>${esc(myName())} ${ownerBadge()}</span><span></span><span class="muted" style="font-size:12px">방 주인</span></div>`, last = 0;
   for (const m of list) {
     if (m.rank !== last) { html += `<div class="role-group">${RANK_NAMES[m.rank]}</div>`; last = m.rank; }
     html += `<div class="role-row">${roleIcon(m)}<span>${esc(m.name)}${m.native ? ' <span class="muted" style="font-size:12px">· 내 맥</span>' : ''}</span>
