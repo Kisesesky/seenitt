@@ -95,7 +95,7 @@ function renderThread() {
   const first = parent.deleted ? '지워진 글이에요' : (parent.text || '(사진)').replace(/\s+/g, ' ').trim();
   $('thread-ctx').innerHTML = `<b>#${noOf(parent.id)} ${esc(nameOf(parent.author))}</b> ${esc(first.length > 50 ? first.slice(0, 50) + '…' : first)}에 댓글`;
   const replies = room.messages.filter(m => m.parent === threadId && m.kind !== 'gone');
-  const key = JSON.stringify([threadId, parent.deleted, parent.reactions, parent.saved, replies.map(r => [r.id, r.deleted, r.reactions, r.saved]), room.agents.map(a => a.status)]);
+  const key = JSON.stringify([threadId, parent.deleted, parent.reactions, parent.saved, parent.editedAt, replies.map(r => [r.id, r.deleted, r.reactions, r.saved, r.editedAt]), room.agents.map(a => a.status)]);
   if (key === threadKey) return;
   const grew = threadKey.split('"').length !== key.split('"').length;
   threadKey = key;
@@ -151,6 +151,7 @@ async function onMessageAction(e) {
     return;
   }
   if (act === 'todoc') return toDocModal(m);
+  if (act === 'edit') return editModal(m);
   if (act === 'open-doc') { openDocs(); return openDoc(t.dataset.no); }
   if (act === 'save') {
     render(await postJson(`/api/rooms/${ROOM}/messages/${m.id}/save`));

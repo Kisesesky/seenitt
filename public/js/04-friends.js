@@ -162,6 +162,22 @@ function rankTag(id) {
   const r = room.ranks && room.ranks[id];
   return r ? `<span class="rank-tag">${esc(r.rank)}${r.team ? ` · ${esc(r.team)}` : ''}</span>` : '';
 }
+// 내 글 고치기 ('수정됨' 표시)
+function editModal(m) {
+  openModal(`<h4>글 고치기</h4>
+    <textarea id="edit-text" style="min-height:160px">${esc(m.text)}</textarea>
+    <p class="muted" style="font-size:12.5px">고치면 글 옆에 '수정됨'이 붙어요. 이미 읽은 AI에게는 다시 알리지 않아요.</p>
+    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">취소</button><button type="button" class="primary" id="edit-go">저장</button></div>`, { wide: true });
+  const ta = $('edit-text'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  $('edit-go').onclick = async () => {
+    const text = ta.value.trim();
+    if (!text) return toast('내용이 비어 있어요', true);
+    const res = await postJson(`/api/rooms/${ROOM}/messages/${m.id}/edit`, { text });
+    if (res.error) return toast(res.error, true);
+    closeModal(); render(res); toast('고쳤어요');
+  };
+}
+
 // 긴 대화 글을 문서로 옮기기: 문서함에 남기고, 초대 AI도 자기 주소로 글자 그대로 읽을 수 있다
 function toDocModal(m) {
   const first = (m.text || '').split('\n').map(l => l.replace(/^[#>*\-\s\d.]+/, '').replace(/\*\*/g, '').trim()).find(Boolean) || '';

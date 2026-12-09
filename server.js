@@ -600,6 +600,22 @@ async function homeView() {
     for (const [id, u] of Object.entries(r.usage || {})) if (u.day === today) usage[id] = (usage[id] || 0) + (u.today || 0);
   }
   mentions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  // 대표 결정 대기: 승인 요청, 대표 차례 문서, 아직 확인 안 한 @나 호출(3일)
+  const decisions = [];
+  const since = Date.now() - 3 * 864e5;
+  for (const r of rooms) {
+    const seen = new Set(r.callsSeen || []);
+    r.messages.forEach((m, i) => {
+      if (m.deleted || m.kind !== 'text' || m.author === 'me') return;
+      const base = { room: r.id, roomName: r.name, id: m.id, no: i + 1, who: displayName(m.author), author: m.author, text: (m.text || '').slice(0, 140), at: m.at, parent: m.parent || null };
+      if (APPROVAL.test(m.text || '') && !m.approval) decisions.push({ type: 'approval', ...base });
+      else if (MENTION_ME.test(m.text || '') && !seen.has(m.id) && Date.parse(m.at) > since) decisions.push({ type: 'call', ...base });
+    });
+  }
+  for (const d of docs.list()) if (d.status === '검토 중' && d.stage === docs.OWNER_RANK) {
+    decisions.push({ type: 'doc', docNo: d.no, who: d.authorName, author: d.author, text: d.title, at: d.updatedAt });
+  }
+  decisions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   schedules.sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt));
   return {
     rooms: roomsSummary(),
@@ -610,7 +626,7 @@ async function homeView() {
       const photo = rooms.map(r => (r.photos || {})[a.id]).find(Boolean) || null;
       return { id: a.id, name: a.name, ok: !!h.ok, detail: h.detail || '', busy, today: usage[a.id] || 0, look, photo };
     }),
-    guests, mentions: mentions.slice(0, 30), todos, schedules: schedules.slice(0, 10), work,
+    guests, mentions: mentions.slice(0, 30), decisions: decisions.slice(0, 40), todos, schedules: schedules.slice(0, 10), work,
     briefing: store.getSettings().briefing || null,
     docsForMe: docs.list().filter(d => d.status === '검토 중' && d.stage === docs.OWNER_RANK).map(d => ({ no: d.no, title: d.title, authorName: d.authorName, kind: d.kind, updatedAt: d.updatedAt })),
     docsCount: docs.list().reduce((o, d) => { o[d.status] = (o[d.status] || 0) + 1; return o; }, {}),

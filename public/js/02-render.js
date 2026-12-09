@@ -40,6 +40,7 @@ function render(data) {
 
 // ── 메시지 그리기 ─────────────────────────────────────
 const ICON = {
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 5.5l3 3L8 19H5v-3z"/><path d="M13.5 7.5l3 3"/></svg>',
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg>',
   reply: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9.5 9.5h.01M14.5 9.5h.01" stroke-width="2.4"/></svg>',
@@ -67,7 +68,8 @@ function nameOf(id) {
 function noOf(id) { return room.messages.findIndex(m => m.id === id) + 1; }
 
 // @이름 을 파란 굵은 글씨로
-function withMentions(text) {
+// 글 속 "D7" 같은 문서 번호는 눌러서 문서를 연다 (mid: 이 글의 id)
+function withMentions(text, mid) {
   const names = [...room.agents, ...room.guests.filter(g => !g.revoked)].map(m => m.name).concat('모두', callGroups().map(g => g.name))
     .sort((a, b) => b.length - a.length)
     .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -76,7 +78,11 @@ function withMentions(text) {
   const re = names.length ? new RegExp(`@(${names.map(esc).concat('나').join('|')})`, 'g') : null;
   return parts.map((p, i) => i % 2
     ? `<a class="link" href="${p}" target="_blank" rel="noopener">${p}</a>`
-    : (re ? p.replace(re, '<span class="mention">@$1</span>') : p)).join('');
+    : docLinks(re ? p.replace(re, '<span class="mention">@$1</span>') : p, mid)).join('');
+}
+function docLinks(html, mid) {
+  if (!mid) return html;
+  return html.replace(/(^|[\s(\[·,"'])D(\d{1,4})(?![\w가-힣])/g, (all, pre, no) => `${pre}<button type="button" class="doc-link" data-act="open-doc" data-id="${mid}" data-no="${no}">D${no}</button>`);
 }
 
 // 누가 어디까지 읽었는지: 각 AI가 마지막으로 읽은 원글 아래에 얼굴을 붙인다.
@@ -116,8 +122,8 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
   const body = m.deleted
     ? '<div class="bubble deleted">삭제된 메시지예요</div>'
     : (m.text ? (isLong(m.text, m.author) && !expanded.has(m.id)
-        ? `<div class="bubble clamp">${withMentions(m.text)}</div><button type="button" class="more-btn" data-act="expand" data-id="${m.id}">모두 보기 <span>(${m.text.split('\n').length}줄 · ${m.text.length.toLocaleString()}자)</span></button>`
-        : `<div class="bubble">${withMentions(m.text)}</div>${isLong(m.text, m.author) ? `<button type="button" class="more-btn" data-act="collapse" data-id="${m.id}">접기</button>` : ''}`)
+        ? `<div class="bubble clamp">${withMentions(m.text, m.id)}</div><button type="button" class="more-btn" data-act="expand" data-id="${m.id}">모두 보기 <span>(${m.text.split('\n').length}줄 · ${m.text.length.toLocaleString()}자)</span></button>`
+        : `<div class="bubble">${withMentions(m.text, m.id)}</div>${isLong(m.text, m.author) ? `<button type="button" class="more-btn" data-act="collapse" data-id="${m.id}">접기</button>` : ''}`)
       : '') + photos;
   const actions = m.deleted ? '' : `<div class="msg-actions">
       ${inThread ? '' : `<button type="button" class="act-label" data-act="reply" data-id="${m.id}" title="댓글 달기">${ICON.reply}<span>댓글</span></button>`}
@@ -126,6 +132,7 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
       <button type="button" data-act="save" data-id="${m.id}" title="${m.saved ? '저장 빼기' : '저장'}" ${m.saved ? 'class="saved-mark"' : ''}>${ICON.save}</button>
       ${m.kind === 'text' && m.text && !m.docNo && m.author !== 'system' ? `<button type="button" data-act="todoc" data-id="${m.id}" title="문서로 옮기기">${ICON.doc}</button>` : ''}
       <button type="button" data-act="pins" data-id="${m.id}" title="${(room.pins || []).includes(m.id) ? '고정 해제' : '고정하기'}" ${(room.pins || []).includes(m.id) ? 'class="saved-mark"' : ''}>${ICON.pin}</button>
+      ${m.author === 'me' && m.kind === 'text' && m.text ? `<button type="button" data-act="edit" data-id="${m.id}" title="고치기">${ICON.pen}</button>` : ''}
       <button type="button" data-act="delete" data-id="${m.id}" title="삭제">${ICON.trash}</button>
       <span class="msg-no">#${noOf(m.id)}</span>
     </div>`;
@@ -147,7 +154,7 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
   const gutter = cont
     ? `<span class="htime">${time(m.at)}</span>`
     : (me ? myAvatar(' data-me-profile role="button" title="내 프로필"') : charEl(m.author));
-  const who = cont ? '' : `<div class="who"><b style="color:${me ? 'var(--text)' : colorOf(m.author)}">${esc(nameOf(m.author))}</b>${me ? '' : teamBadge(m.author)}${err ? '<span class="err-tag">오류</span>' : ''}<span class="ts">${dayTime(m.at)}</span>${m.pasted ? '<span class="ts" title="방 주인이 대신 붙여넣은 글">· 붙여넣음</span>' : ''}${(room.pins || []).includes(m.id) ? `<span class="pinned-tag">${ICON.pin}고정됨</span>` : ''}</div>`;
+  const who = cont ? '' : `<div class="who"><b style="color:${me ? 'var(--text)' : colorOf(m.author)}">${esc(nameOf(m.author))}</b>${me ? '' : teamBadge(m.author)}${err ? '<span class="err-tag">오류</span>' : ''}<span class="ts">${dayTime(m.at)}</span>${m.pasted ? '<span class="ts" title="방 주인이 대신 붙여넣은 글">· 붙여넣음</span>' : ''}${m.editedAt ? `<span class="ts" title="${esc(dayTime(m.editedAt))}에 고침">· 수정됨</span>` : ''}${(room.pins || []).includes(m.id) ? `<span class="pinned-tag">${ICON.pin}고정됨</span>` : ''}</div>`;
   const tint = err ? 'var(--error)' : me ? 'var(--accent)' : colorOf(m.author);
   return `<div class="msg${me ? ' mine' : ''}${err ? ' error' : ''}${grp}" data-mid="${m.id}" style="--tint:${tint}">${actions}<div class="gutter">${gutter}</div>
     <div class="msg-body">${who}${body}${extras}</div></div>`;
@@ -192,7 +199,20 @@ function deadlineHtml(m) {
   const when = missing.length === 0 ? `${at} 마감 · 모두 제출` : over ? `${at} 마감 (${-left}분 지남)` : `${at} 마감 (${left}분 남음)`;
   const who = missing.length ? (past ? ` · 미제출 ${missing.length}명` : ` · 미제출 ${missing.length}명: ${esc(missing.join(', '))}`) : ` · ${called.length}명`;
   const cls = missing.length === 0 ? ' done' : past ? ' past' : over ? ' over' : left <= 10 ? ' soon' : '';
-  return `<div class="deadline${cls}">${when}${who}</div>`;
+  // 팀별 진행: 부른 사람을 팀으로 묶어 대기(아무도 안 냄) · 취합(일부) · 제출(모두)
+  const idOf = n => (room.agents.find(x => nameOf(x.id) === n) || activeGuests().find(x => x.name === n) || {}).id;
+  const teams = {};
+  for (const n of called) {
+    const r = room.ranks && room.ranks[idOf(n)];
+    if (!r || !r.team) continue;
+    const t = (teams[r.team] = teams[r.team] || { all: 0, done: 0 });
+    t.all++; if (!missing.includes(n)) t.done++;
+  }
+  const prog = Object.keys(teams).length && !past ? `<div class="team-prog">${Object.entries(teams).map(([name, t]) => {
+    const st = t.done === 0 ? '대기' : t.done < t.all ? '취합' : '제출';
+    return `<span data-s="${st}"><b>${esc(name)}</b>${st} ${t.done}/${t.all}</span>`;
+  }).join('')}</div>` : '';
+  return `<div class="deadline${cls}">${when}${who}</div>${prog}`;
 }
 
 // 이름 옆 직급·팀 배지. 팀마다 같은 색 (팀 이름으로 정함)
@@ -228,7 +248,7 @@ function isLong(text, author) { return author !== 'me' && (text.length > LONG_CH
 let logKey = '';
 function renderLog() {
   const readers = readersByMessage();
-  const key = JSON.stringify([room.messages.map(m => [m.id, m.deleted, m.reactions, m.saved, m.approval]), room.pinned, room.pins, room.me, readers, [...expanded], room.guests.map(g => g.look), room.agents.map(a => a.look),
+  const key = JSON.stringify([room.messages.map(m => [m.id, m.deleted, m.reactions, m.saved, m.approval, m.editedAt, m.docNo]), room.pinned, room.pins, room.me, readers, [...expanded], room.guests.map(g => g.look), room.agents.map(a => a.look),
     room.messages.some(m => /\[마감\s*\d/.test(m.text || '')) ? Math.floor(Date.now() / 60000) : 0]); // 마감 글이 있으면 1분마다 다시 그림
   if (key === logKey) return;
   const first = logKey === '';

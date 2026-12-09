@@ -890,6 +890,16 @@ body.docs .friends-side, body.docs .thread-side, body.docs .notes-side { display
 .bubble.clamp { max-height: calc(var(--fs, 15px) * 1.6 * 8); overflow: hidden; }
 /* 표·보드 전환: display:grid가 hidden을 덮지 않게 */
 .board[hidden], .dtable[hidden] { display: none; }
+.doc-link { border: 0; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font: inherit; font-weight: 600; padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.w-item .t .dec-tag, .dec-tag { display: inline-block; width: auto; vertical-align: 1px; line-height: 17px; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 5px; margin-right: 6px; background: var(--soft); color: var(--muted); }
+.w-item .t .dec-tag[data-t="approval"] { background: #fde8e4; color: #a33d2a; }
+.w-item .t .dec-tag[data-t="doc"] { background: #fbf0d9; color: #8a5d0d; }
+.w-item .t .dec-tag[data-t="call"] { background: #e3edfb; color: #2457a6; }
+.team-prog { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.team-prog span { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.team-prog span b { color: var(--text); font-weight: 600; margin-right: 4px; }
+.team-prog span[data-s="제출"] { border-color: #9fd3b1; color: #1f7a45; }
+.team-prog span[data-s="취합"] { border-color: #f0b46b; color: #b5630d; }
 /* 이름 옆 직급·팀 배지 (팀마다 옅은 색, 팀 없으면 회색) */
 .team-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; margin-left: 6px; line-height: 18px; background: var(--soft); color: var(--muted); }
 .team-badge[data-c="0"] { background: #e3edfb; color: #2457a6; }

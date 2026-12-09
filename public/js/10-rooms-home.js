@@ -215,6 +215,17 @@ function renderHome() {
       <span class="t"><b>${esc(m.who)} <span class="muted" style="display:inline;font-weight:400">· ${esc(m.roomName)}</span></b><span>${esc(m.text)}</span></span>
       <span class="r">${m.at > seenM ? '<span class="pill">새</span>' : esc(ago(m.at))}</span></button>`).join('')}</div>`
     : '<div class="w-empty">AI가 @나로 부른 글이 없어요.</div>', { n: newM ? `새 ${newM}` : '' });
+  // 대표 결정 대기: 승인 요청 · 내 차례 문서 · 아직 확인 안 한 @나 호출. 처리하면 목록에서 빠진다.
+  const dec = h.decisions || [];
+  const TYPE = { approval: '승인 요청', doc: '문서 확인', call: '호출' };
+  const decisionsW = w('대표 결정 대기', dec.length ? `<div class="w-list">${dec.slice(0, 8).map(d => {
+    const av = avatarOf(h.agents.find(a => a.id === d.author) || h.guests.find(g => g.id === d.author) || { id: d.author });
+    const go = d.type === 'doc' ? `data-go-doc="${d.docNo}"` : `data-go-room="${d.room}" data-go-msg="${d.parent || d.id}"${d.parent ? ` data-go-sub="${d.id}"` : ''}${d.type === 'call' ? ` data-call-seen="${d.room}|${d.id}"` : ''}`;
+    return `<button type="button" class="w-item" ${go}>${av}
+      <span class="t"><b><span class="dec-tag" data-t="${d.type}">${TYPE[d.type]}</span>${esc(d.who)}${d.roomName ? ` <span class="muted" style="display:inline;font-weight:400">· ${esc(d.roomName)}</span>` : ` <span class="muted" style="display:inline;font-weight:400">· D${d.docNo}</span>`}</b><span>${esc(d.text)}</span></span>
+      <span class="r">${esc(ago(d.at))}</span></button>`;
+  }).join('')}</div>` : '<div class="w-empty">결정할 일이 없어요. 승인 요청, 내 차례 문서, @나 호출이 여기 모여요.</div>',
+  { n: dec.length || '', warn: dec.some(d => d.type !== 'call'), act: '<button type="button" class="ghost small round" data-go-docs>문서함</button>' });
   const todosW = w('할 일 · 예약', (h.todos.length ? `<div class="w-list">${h.todos.slice(0, 6).map(t => `
     <button type="button" class="w-item" data-go-room="${t.room}"><span class="room-ico">${esc(initials(t.roomName))}</span>
       <span class="t"><b>${esc(t.text)}</b><span>${esc(t.roomName)}${t.assignee ? ' · ' + esc(t.assignee) : ''}</span></span><span class="r">${esc(ago(t.at))}</span></button>`).join('')}</div>`
@@ -256,13 +267,7 @@ function renderHome() {
     + `<div class="w-sub">오늘 사용량 (토큰)</div>${usage}`,
     { wide: true, act: `<button type="button" class="ghost small round" id="brief-btn" ${briefingBusy || !h.summarizer ? 'disabled' : ''}>${briefingBusy ? '정리하는 중…' : b && isToday ? '다시 만들기' : '브리핑 만들기'}</button>` });
 
-  const dq = h.docsForMe || [];
-  const docsW = w('확인할 문서', dq.length ? `<div class="w-list">${dq.slice(0, 6).map(d => `
-    <button type="button" class="w-item" data-go-doc="${d.no}"><span class="room-ico">D${d.no}</span>
-      <span class="t"><b>${esc(d.title)}</b><span>${esc(d.authorName)} · ${esc(d.kind)}</span></span><span class="r">${esc(ago(d.updatedAt))}</span></button>`).join('')}</div>`
-    : `<div class="w-empty">대표 확인을 기다리는 문서가 없어요.${h.docsCount && h.docsCount['검토 중'] ? ` 아래 단계에서 ${h.docsCount['검토 중']}개 검토 중이에요.` : ''}</div>`,
-    { n: dq.length || '', act: '<button type="button" class="ghost small round" data-go-docs>문서함</button>' });
-  $('widgets').innerHTML = roomsW + mentionsW + docsW + todosW + statusW + workW + briefW;
+  $('widgets').innerHTML = decisionsW + roomsW + todosW + mentionsW + statusW + workW + briefW;
 }
 $('widgets').addEventListener('click', async e => {
   if (e.target.closest('#brief-btn')) {
@@ -276,13 +281,16 @@ $('widgets').addEventListener('click', async e => {
   if (e.target.closest('[data-go-docs]')) return openDocs();
   const gd = e.target.closest('[data-go-doc]');
   if (gd) { openDocs(); return openDoc(gd.dataset.goDoc); }
+  const cs = e.target.closest('[data-call-seen]');
+  if (cs) { const [rid, mid] = cs.dataset.callSeen.split('|'); postJson(`/api/rooms/${rid}/calls-seen`, { ids: [mid] }); homeKey = ''; }
   const go = e.target.closest('[data-go-room]');
   if (!go) return;
   if (go.dataset.goMsg) { ui.mentionSeen = home.mentions[0]?.at || ui.mentionSeen; saveUi(); }
   switchRoom(go.dataset.goRoom);
   if (go.dataset.goMsg) {
     const id = go.dataset.goMsg;
-    const wait = (n = 0) => (room && room.id === go.dataset.goRoom && document.querySelector(`[data-mid="${id}"]`) ? jumpTo(id) : n < 30 && setTimeout(() => wait(n + 1), 100));
+    const target = go.dataset.goSub || id; // 댓글이면 원글이 그려진 뒤 댓글로
+    const wait = (n = 0) => (room && room.id === go.dataset.goRoom && document.querySelector(`[data-mid="${id}"]`) ? jumpTo(target) : n < 30 && setTimeout(() => wait(n + 1), 100));
     wait();
   }
 });

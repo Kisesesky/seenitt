@@ -195,6 +195,7 @@ function drawDoc(x) {
     <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}</dd>
     <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee || (x.author !== 'me' ? x.author : null))}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}` : x.author !== 'me' ? `${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}` : '<span class="muted">비어 있음</span>')}</dd>
     <dt>종류</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
+    ${x.source ? `<dt>원글</dt><dd><button type="button" class="doc-link" data-dact="source">#${x.source.no} 대화 글로 가기</button></dd>` : ''}
     ${x.team ? `<dt>팀</dt><dd><span class="st">${esc(x.team)}</span></dd>` : ''}
     ${x.roomName ? `<dt>방</dt><dd>${esc(x.roomName)}</dd>` : ''}
     <dt>수정</dt><dd class="muted">${esc(ago(x.updatedAt))}</dd>
@@ -277,6 +278,14 @@ $('doc-page').addEventListener('click', async e => {
   const no = openDocNo;
   const note = () => ($('dc-text') ? $('dc-text').value.trim() : '');
   if (act === 'back') return showDocPage(false);
+  if (act === 'source') {
+    const r = await fetch(`/api/docs/${no}`).then(x => x.json()).catch(() => ({}));
+    const src = r.doc && r.doc.source;
+    if (!src) return;
+    switchRoom(src.room);
+    const wait = (n = 0) => (room && room.id === src.room && document.querySelector(`[data-mid="${src.msgId}"]`) ? jumpTo(src.msgId) : n < 30 && setTimeout(() => wait(n + 1), 100));
+    return wait();
+  }
   if (act === 'view') return openDoc(no);
   if (act === 'edit') return openDoc(no, { editing: true });
   if (act === 'new-save') {
