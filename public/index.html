@@ -693,7 +693,38 @@
   .pfoot { display: grid; gap: 8px; }
   .pfoot textarea { width: 100%; box-sizing: border-box; min-height: 64px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; font-size: 14px; padding: 9px 11px; resize: vertical; }
   .pfoot .row { display: flex; gap: 8px; justify-content: flex-end; }
-  .phist { margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); display: grid; gap: 4px; }
+  .phist { margin: 0; padding: 0; list-style: none; font-size: 13px; display: grid; gap: 10px; }
+  .phist li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; }
+  .phist .app-icon, .phist .role-ini { width: 20px; height: 20px; border-radius: 50%; font-size: 10px; }
+  .phist b { font-weight: 600; }
+  .phist .hn { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+  .phist small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .dc-wrap { position: relative; }
+  .dc-wrap .mention-pop { left: 0; bottom: auto; top: calc(100% + 4px); }
+  .dc-wrap .mention-pop .app-icon, .dc-wrap .mention-pop .role-ini { width: 26px; height: 26px; border-radius: 8px; }
+  .route-pick { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .route-pick button { border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; }
+  .route-pick button.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+  /* 문서 본문 글자 */
+  .dpage .pbody { color: color-mix(in srgb, var(--text) 84%, var(--bg)); }
+  .dpage .pbody h1 { font-size: 24px; font-weight: 800; color: var(--text); margin: 30px 0 10px; }
+  .dpage .pbody h2 { font-size: 20px; font-weight: 700; color: var(--text); margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .dpage .pbody h3 { font-size: 16.5px; font-weight: 700; color: var(--accent); margin: 20px 0 6px; }
+  .dpage .pbody > :first-child { margin-top: 0; }
+  .dpage .pbody strong { font-weight: 700; color: var(--text); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  .dpage .pbody mark { background: #fff1b8; color: #3a2f00; border-radius: 3px; padding: 0 2px; }
+  .dpage .pbody u { text-decoration-color: #e0464e; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  .dpage .pbody blockquote { margin: 10px 0 14px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 8px 8px 0; color: var(--text); }
+  .dpage .pbody ol { margin: 0 0 10px; padding-left: 22px; }
+  .dpage .pbody li { margin: 2px 0; }
+  .dpage .pbody li::marker { color: var(--accent); font-weight: 600; }
+  .dpage .pbody ul.checks { list-style: none; padding-left: 2px; }
+  .dpage .pbody ul.checks li { display: flex; gap: 8px; align-items: baseline; }
+  .dpage .pbody .box { width: 13px; height: 13px; border: 1.5px solid var(--muted); border-radius: 3px; flex: none; transform: translateY(2px); }
+  .dpage .pbody li.done { color: var(--muted); text-decoration: line-through; }
+  .dpage .pbody li.done .box { background: var(--accent); border-color: var(--accent); }
+  .dpage .pbody hr { margin: 18px 0; }
+  .dpage .mention { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; padding: 0 2px; font-weight: 600; }
   /* 문서 보기 */
   .doc-view { display: grid; gap: 14px; max-height: min(78vh, 900px); overflow-y: auto; }
   .doc-view h4 { font-size: 18px !important; overflow-wrap: anywhere; }
@@ -3692,30 +3723,67 @@
     const c = e.target.closest('[data-doc]'); if (c) openDoc(c.dataset.doc);
   });
 
-  // 아주 간단한 마크다운 (제목·목록·굵게·코드). 먼저 이스케이프해서 안전하게.
+  // 문서용 마크다운: 제목(#·##·###), 목록(-·1.·체크), 인용(>), 구분선(---), 굵게(**), 형광펜(==), 밑줄(__), 코드, @부르기.
+  // 먼저 이스케이프해서 안전하게.
+  function docInline(t) {
+    return t.replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/==([^=]+)==/g, '<mark>$1</mark>')
+      .replace(/__([^_]+)__/g, '<u>$1</u>')
+      .replace(/(^|[\s(])@([가-힣A-Za-z0-9_]+)/g, '$1<span class="mention">@$2</span>');
+  }
   function mdHtml(src) {
     const lines = esc(src || '').split('\n');
-    let out = '', list = false, code = false;
-    const inline = t => t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    let out = '', list = '', code = false, quote = [];
+    const endList = () => { if (list) { out += `</${list}>`; list = ''; } };
+    const endQuote = () => { if (quote.length) { out += `<blockquote>${quote.map(docInline).join('<br>')}</blockquote>`; quote = []; } };
     for (const l of lines) {
-      if (/^```/.test(l)) { if (list) { out += '</ul>'; list = false; } out += code ? '</pre>' : '<pre>'; code = !code; continue; }
+      if (/^```/.test(l)) { endList(); endQuote(); out += code ? '</pre>' : '<pre>'; code = !code; continue; }
       if (code) { out += l + '\n'; continue; }
+      const q = l.match(/^&gt;\s?(.*)/);
+      if (q) { endList(); quote.push(q[1]); continue; }
+      endQuote();
+      const chk = l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/);
       const li = l.match(/^\s*[-*]\s+(.*)/);
-      if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${inline(li[1])}</li>`; continue; }
-      if (list) { out += '</ul>'; list = false; }
+      const ol = l.match(/^\s*\d+[.)]\s+(.*)/);
+      if (chk || li || ol) {
+        const tag = ol ? 'ol' : 'ul';
+        if (list !== tag) { endList(); out += `<${tag}${chk ? ' class="checks"' : ''}>`; list = tag; }
+        out += chk ? `<li class="${chk[1] === ' ' ? '' : 'done'}"><span class="box"></span>${docInline(chk[2])}</li>` : `<li>${docInline((ol || li)[1])}</li>`;
+        continue;
+      }
+      endList();
+      if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { out += '<hr>'; continue; }
       const h = l.match(/^(#{1,3})\s+(.*)/);
-      if (h) { const n = h[1].length === 3 ? 3 : 2; out += `<h${n}>${inline(h[2])}</h${n}>`; }
-      else if (l.trim()) out += `<p>${inline(l)}</p>`;
+      if (h) out += `<h${h[1].length}>${docInline(h[2])}</h${h[1].length}>`;
+      else if (l.trim()) out += `<p>${docInline(l)}</p>`;
     }
-    if (list) out += '</ul>';
+    endList(); endQuote();
     if (code) out += '</pre>';
     return out || '<p class="muted">내용이 없어요.</p>';
   }
+  // 결재선의 단계들: 지정한 결재선이 있으면 그 직급만, 없으면 높은 직급 모두 + 대표
+  function routeSteps(route, start, has) {
+    if (route && route.length) return route.filter(r => r > start && (r === 5 || has.has(r)));
+    return [1, 2, 3, 4].filter(r => r > start && has.has(r)).concat(5);
+  }
+  function routeLabel(route) {
+    if (!route || !route.length) return '직급 순서대로 대표까지';
+    const last = route[route.length - 1];
+    return route.length === 1 && last === 5 ? '대표에게 바로' : `${route.map(r => RANK_NAMES[r]).join(' › ')}${last === 5 ? '' : '에서 끝'}`;
+  }
+  // 편집할 때 결재선 고르기: 직급 칩을 켜고 끈다. 모두 끄면 자동.
+  function routePicker(route) {
+    const on = new Set(route || []);
+    return `<span class="route-pick" id="df-route">${[2, 3, 4, 5].map(r => `<button type="button" data-rk="${r}" class="${on.has(r) ? 'on' : ''}">${RANK_NAMES[r]}</button>`).join('')}
+      <small class="muted" id="df-route-label">${esc(routeLabel(route))}</small></span>`;
+  }
+  const pickedRoute = () => [...document.querySelectorAll('#df-route [data-rk].on')].map(b => Number(b.dataset.rk));
   // 결재 줄: 작성자 → 직급들 → 대표 (사람이 있는 직급만)
   function chainHtml(x) {
     const has = new Set(docsData.members.map(m => m.rank));
     const start = Math.max(x.author === 'me' ? 0 : (docMemberLook(x.author).rank || 1), x.assignee ? (docMemberLook(x.assignee).rank || 1) : 0);
-    const steps = [1, 2, 3, 4].filter(r => r > start && has.has(r)).concat(5);
+    const steps = routeSteps(x.route, start, has);
     const cur = x.status === '검토 중' ? x.stage : x.status === '완료' ? 6 : 0;
     return `<span class="chain"><span class="done">${esc(x.authorName)}</span>${steps.map(r => `<em>›</em><span class="${r === cur ? 'now' : cur > r ? 'done' : ''}">${RANK_NAMES[r]}</span>`).join('')}</span>`;
   }
@@ -3754,9 +3822,9 @@
         : `${canSubmit ? '<button type="button" class="ghost" data-dact="submit">검토 올리기</button>' : ''}<button type="button" class="ghost" data-dact="edit">편집</button><button type="button" class="ghost" data-dact="delete" style="color:var(--error)">삭제</button>`}</span></div>`;
     const props = `<dl class="props">
       <dt>상태</dt><dd>${ed ? `<select id="df-status">${docsData.statuses.map(k => `<option ${k === x.status ? 'selected' : ''}>${k}</option>`).join('')}</select>` : stPill(x.status)}</dd>
-      <dt>결재</dt><dd>${chainHtml(x)}</dd>
+      <dt>결재</dt><dd>${ed ? routePicker(x.route) : chainHtml(x)}</dd>
       <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}</dd>
-      <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee)}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}` : '<span class="muted">비어 있음</span>')}</dd>
+      <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee || (x.author !== 'me' ? x.author : null))}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}` : x.author !== 'me' ? `${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}` : '<span class="muted">비어 있음</span>')}</dd>
       <dt>종류</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
       ${x.roomName ? `<dt>방</dt><dd>${esc(x.roomName)}</dd>` : ''}
       <dt>수정</dt><dd class="muted">${esc(ago(x.updatedAt))}</dd>
@@ -3768,11 +3836,11 @@
       + props + decide + '<hr>'
       + (ed ? `<textarea class="pedit" id="df-body" placeholder="내용을 써요. # 제목, - 목록, **굵게**를 쓸 수 있어요.">${esc(x.body || '')}</textarea>` : `<div class="pbody">${mdHtml(x.body)}</div>`)
       + (ed ? '' : `<div class="psec">댓글 ${x.comments.length || ''}</div>
-        ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b><small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${esc(c.text)}</div></div></div>`).join('')}
-        <div class="pfoot"><textarea id="dc-text" placeholder="댓글이나 지시를 남겨요. 수정 요청을 누르면 이 내용이 담당자에게 전달돼요."></textarea>
+        ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b><small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${docInline(esc(c.text))}</div></div></div>`).join('')}
+        <div class="pfoot"><div class="dc-wrap"><textarea id="dc-text" placeholder="댓글이나 지시를 남겨요. @로 멤버를 부를 수 있어요. 수정 요청을 누르면 이 내용이 담당자에게 전달돼요."></textarea><div class="mention-pop" id="dc-pop" hidden></div></div>
           <div class="row"><button type="button" class="primary" data-dact="comment">댓글 남기기</button></div></div>
         <div class="psec">기록</div>
-        <ul class="phist">${x.history.slice().reverse().map(h => `<li>${esc(ago(h.at))} · ${esc(h.whoName)} ${esc(h.action)}${h.note ? ` — ${esc(h.note)}` : ''}</li>`).join('')}</ul>`);
+        <ul class="phist">${x.history.slice().reverse().map(h => `<li>${whoIcon(h.who, h.whoName)}<span><b>${esc(h.whoName)}</b> ${esc(h.action)}${h.note ? `<span class="hn">${esc(h.note)}</span>` : ''}</span><small>${esc(ago(h.at))}</small></li>`).join('')}</ul>`);
   }
   async function docAct(no, act, body) {
     const res = await postJson(`/api/docs/${no}/${act}`, body);
@@ -3788,12 +3856,51 @@
       <dl class="props">
         <dt>담당</dt><dd><select id="df-assignee">${memberOptions(null)}</select></dd>
         <dt>종류</dt><dd><select id="df-kind">${docsData.kinds.map(k => `<option>${k}</option>`).join('')}</select></dd>
+        <dt>결재</dt><dd>${routePicker(null)}</dd>
       </dl><hr>
       <textarea class="pedit" id="df-body" placeholder="내용이나 지시를 써요. 담당 AI를 고르면 이걸 지시로 보고 문서를 써서 결재로 올려요."></textarea>`;
     showDocPage(true);
     $('df-title').focus();
   }
+  // @부르기 자동완성 (문서 댓글칸)
+  const dcPop = { items: [], index: 0, start: -1 };
+  function dcMentionUpdate() {
+    const ta = $('dc-text'); const pop = $('dc-pop');
+    if (!ta || !pop || !docsData) return;
+    const before = ta.value.slice(0, ta.selectionStart);
+    const m = before.match(/(^|\s)@([가-힣A-Za-z0-9_]*)$/);
+    if (!m) { pop.hidden = true; dcPop.start = -1; return; }
+    const q = m[2].toLowerCase();
+    dcPop.items = docsData.members.filter(x => x.name.toLowerCase().includes(q)).sort((a, b) => b.rank - a.rank).slice(0, 8);
+    if (!dcPop.items.length) { pop.hidden = true; return; }
+    dcPop.start = before.length - m[2].length - 1;
+    dcPop.index = Math.min(dcPop.index, dcPop.items.length - 1);
+    pop.innerHTML = dcPop.items.map((x, i) => `<div class="opt ${i === dcPop.index ? 'sel' : ''}" data-i="${i}">${roleIcon(x)}<div><div>${esc(x.name)}</div><small>${RANK_NAMES[x.rank]}${x.native ? ' · 내 맥' : ''}</small></div></div>`).join('');
+    pop.hidden = false;
+  }
+  function dcMentionPick(i) {
+    const ta = $('dc-text'); const x = dcPop.items[i];
+    if (!ta || !x || dcPop.start < 0) return;
+    const end = ta.selectionStart;
+    ta.value = ta.value.slice(0, dcPop.start) + '@' + x.name + ' ' + ta.value.slice(end);
+    const pos = dcPop.start + x.name.length + 2;
+    ta.setSelectionRange(pos, pos); ta.focus();
+    $('dc-pop').hidden = true; dcPop.start = -1;
+  }
+  $('doc-page').addEventListener('input', e => { if (e.target.id === 'dc-text') { dcPop.index = 0; dcMentionUpdate(); } });
+  $('doc-page').addEventListener('keydown', e => {
+    if (e.target.id !== 'dc-text' || $('dc-pop').hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); dcPop.index = (dcPop.index + (e.key === 'ArrowDown' ? 1 : dcPop.items.length - 1)) % dcPop.items.length; dcMentionUpdate(); }
+    else if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) { e.preventDefault(); dcMentionPick(dcPop.index); }
+    else if (e.key === 'Escape') { e.stopPropagation(); $('dc-pop').hidden = true; }
+  });
+  $('doc-page').addEventListener('mousedown', e => {
+    const o = e.target.closest('#dc-pop .opt');
+    if (o) { e.preventDefault(); dcMentionPick(Number(o.dataset.i)); }
+  });
   $('doc-page').addEventListener('click', async e => {
+    const rk = e.target.closest('#df-route [data-rk]');
+    if (rk) { rk.classList.toggle('on'); $('df-route-label').textContent = routeLabel(pickedRoute()); return; }
     const b = e.target.closest('[data-dact]');
     if (!b) return;
     const act = b.dataset.dact;
@@ -3805,7 +3912,7 @@
     if (act === 'new-save') {
       const title = $('df-title').value.trim();
       if (!title) { $('df-title').focus(); return toast('제목을 적어 주세요', true); }
-      const res = await postJson('/api/docs', { title, body: $('df-body').value, kind: $('df-kind').value, assignee: $('df-assignee').value || null });
+      const res = await postJson('/api/docs', { title, body: $('df-body').value, kind: $('df-kind').value, assignee: $('df-assignee').value || null, route: pickedRoute() });
       if (res.error) return toast(res.error, true);
       toast(res.doc.assigneeName ? `${res.doc.assigneeName}에게 맡겼어요` : '문서를 만들었어요');
       docsKey = ''; refresh();
@@ -3813,7 +3920,7 @@
     }
     let doc = null;
     if (act === 'save') {
-      doc = await docAct(no, 'edit', { title: $('df-title').value.trim(), body: $('df-body').value, kind: $('df-kind').value, status: $('df-status').value, assignee: $('df-assignee').value || null });
+      doc = await docAct(no, 'edit', { title: $('df-title').value.trim(), body: $('df-body').value, kind: $('df-kind').value, status: $('df-status').value, assignee: $('df-assignee').value || null, route: pickedRoute() });
       if (doc) docEditing = false;
     }
     else if (act === 'approve') { doc = await docAct(no, 'approve', { note: note() }); if (doc) toast('승인했어요'); }

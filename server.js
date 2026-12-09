@@ -13,7 +13,7 @@ const limits = require('./lib/limits');
 const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 7; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 8; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -190,6 +190,10 @@ const AUTO_ASK_MAX = 6; // 문서 하나로 AI를 자동으로 부르는 최대 
 function announceDoc(doc, roomId) {
   const room = store.getRoom(doc.room) || store.getRoom(roomId) || store.listRooms()[0];
   if (!room) return;
+  if (doc.status === '완료') {
+    notify.send(`완료된 문서: D${doc.no} ${doc.title}`, `결재선 끝까지 승인됐어요`, {});
+    return;
+  }
   if (doc.status === '검토 중' && doc.stage === docs.OWNER_RANK) {
     notify.send(`확인할 문서: D${doc.no} ${doc.title}`, `${doc.authorName}이(가) 올린 ${doc.kind} 문서가 대표 확인을 기다려요`, { urgent: true });
     return;
@@ -213,6 +217,30 @@ function announceDoc(doc, roomId) {
   }
 }
 
+// 문서 댓글의 @부르기: 내 맥 AI는 바로 불러서 답하게 하고, 초대 AI는 다음에 읽을 때 알려 준다. @나·@대표는 폰 알림.
+function docMentions(doc, who, whoName, text, roomId) {
+  const t = String(text || '');
+  if (!t.includes('@')) return;
+  const room = store.getRoom(doc.room) || store.getRoom(roomId) || store.listRooms()[0];
+  if (/@(나|대표)(?![가-힣A-Za-z0-9])/.test(t) && who !== 'me') {
+    notify.send(`문서 D${doc.no}에서 나를 불렀어요`, `${whoName}: ${t.slice(0, 120)}`, { urgent: true });
+  }
+  const members = allMembers().sort((a, b) => b.name.length - a.name.length);
+  const hit = new Set();
+  for (const m of members) {
+    if (m.id === who || hit.has(m.id)) continue;
+    if (!t.includes('@' + m.name)) continue;
+    hit.add(m.id);
+    if (m.native && room) {
+      doc.autoAsks = (doc.autoAsks || 0) + 1;
+      if (doc.autoAsks > AUTO_ASK_MAX + 4) continue;
+      askAgent(room.id, m.id, `[문서함] D${doc.no} "${doc.title}" 문서 댓글에서 ${who === 'me' ? '대표(방 주인)가' : whoName + '이(가)'} 너를 불렀어: "${t.slice(0, 600)}"\n답은 "[문서 댓글 D${doc.no}] 내용"으로 달아 줘. 문서를 고쳐야 하면 "[문서 수정 D${doc.no}]" 다음 줄부터 새 내용을 써.\n---\n# D${doc.no} ${doc.title}\n${(doc.body || '').slice(0, 6000)}\n---`, { what: `문서 D${doc.no} 댓글` });
+    } else {
+      docs.addCall(doc, m.id, who, whoName, t);
+    }
+  }
+}
+
 // 글 속 [문서 …] 명령 실행 → { handled, rest, results }
 function runDocCommands(roomId, who, text) {
   const { cmds, rest } = docs.parseCommands(text);
@@ -226,8 +254,11 @@ function runDocCommands(roomId, who, text) {
     try {
       if (c.action === '작성' || c.action === '초안') {
         // 같은 사람이 10분 안에 같은 제목으로 다시 보내면 새로 만들지 않는다
-        const dup = docs.list().find(d => d.author === who && d.title === (c.arg || '').trim() && Date.now() - Date.parse(d.createdAt) < 600000);
-        const d = dup || docs.create({ title: c.arg, body: c.body, kind: /보고/.test(c.arg) ? '보고' : '일반', author: who, authorName: whoName, room: roomId });
+        // 제목 뒤 "(결재: 과장)" 같은 결재선 지정은 떼어 낸다
+        const rm = (c.arg || '').match(/\s*[(\[]?\s*결재\s*[:：]\s*([^)\]]*)[)\]]?\s*$/);
+        const title = (rm ? c.arg.slice(0, rm.index) : c.arg || '').trim();
+        const dup = docs.list().find(d => d.author === who && d.title === title && Date.now() - Date.parse(d.createdAt) < 600000);
+        const d = dup || docs.create({ title, body: c.body, kind: /보고/.test(title) ? '보고' : '일반', author: who, authorName: whoName, room: roomId, route: rm ? docs.parseRoute(rm[1]) : null });
         if (!dup && c.action === '작성') {
           docs.submit(d, who, whoName, memberIds());
           note(`${ga(whoName)} 문서 D${d.no} "${d.title}"을(를) 써서 ${docs.RANKS[d.stage]} 검토로 올렸어요.`);
@@ -236,6 +267,10 @@ function runDocCommands(roomId, who, text) {
         results.push({ action: c.action, no: d.no, ok: true, duplicate: !!dup });
       } else if (!doc) {
         results.push({ action: c.action, no: c.no, ok: false, error: '그 번호의 문서가 없어요' });
+        continue;
+      }
+      if (doc) docs.clearCalls(doc, who); // 이 문서에 답했으니 부른 기록은 지운다
+      if (!doc) {
       } else if (c.action === '수정') {
         if (!mine) { results.push({ action: c.action, no: doc.no, ok: false, error: '내 문서가 아니에요' }); continue; }
         docs.edit(doc, { body: c.body || doc.body, title: c.arg || undefined }, who, whoName);
@@ -250,13 +285,15 @@ function runDocCommands(roomId, who, text) {
         const r = c.action === '승인' ? docs.approve(doc, who, whoName, c.arg, memberIds()) : docs.requestChanges(doc, who, whoName, c.arg);
         if (r.ok) {
           note(c.action === '승인'
-            ? (r.done ? `${ga(whoName)} 문서 D${doc.no}을(를) 최종 승인했어요.` : `${ga(whoName)} 문서 D${doc.no}을(를) 승인하고 ${docs.RANKS[r.stage]}에게 보고했어요.`)
+            ? (r.done ? (r.by ? `${ga(whoName)} 문서 D${doc.no}을(를) ${r.by} 결재로 완료했어요.` : `${ga(whoName)} 문서 D${doc.no}을(를) 최종 승인했어요.`) : `${ga(whoName)} 문서 D${doc.no}을(를) 승인하고 ${docs.RANKS[r.stage]}에게 보고했어요.`)
             : `${ga(whoName)} 문서 D${doc.no}에 수정을 요청했어요.`);
           announceDoc(doc, roomId);
         }
         results.push({ action: c.action, no: doc.no, ...r });
       } else if (c.action === '댓글') {
-        docs.addComment(doc, who, whoName, c.arg || c.body);
+        const text = [c.arg, c.body].filter(Boolean).join('\n');
+        docs.addComment(doc, who, whoName, text);
+        docMentions(doc, who, whoName, text, roomId);
         results.push({ action: c.action, no: doc.no, ok: true });
       }
     } catch (err) {
@@ -271,8 +308,9 @@ function docsNote(id) {
   const rank = docs.roleOf(id);
   const todo = docs.todoFor(id);
   const head = `[문서함] 너의 직급: ${docs.RANKS[rank]}`;
-  if (!todo.length) return head;
-  return head + '\n' + todo.slice(0, 8).map(d => (d.status === '검토 중'
+  const calls = docs.callsFor(id).slice(-5).map(c => `- D${c.doc.no} "${c.doc.title}" 댓글에서 ${c.by === 'me' ? '대표(방 주인)가' : c.byName + '이(가)'} 너를 불렀어: ${c.text.slice(0, 120)} → "[문서 댓글 D${c.doc.no}] 답"으로 답해 줘`);
+  if (!todo.length) return [head, ...calls].join('\n');
+  return [head, ...calls].join('\n') + '\n' + todo.slice(0, 8).map(d => (d.status === '검토 중'
     ? `- D${d.no} "${d.title}" (${d.authorName} 작성) — 네가 검토할 차례`
     : `- D${d.no} "${d.title}" — 네가 고치거나 진행할 문서`)).join('\n');
 }
@@ -961,7 +999,7 @@ const server = http.createServer(async (req, res) => {
         const roomId = (assignee && assignee.room) || body.room || (store.listRooms()[0] || {}).id;
         const d = docs.create({ title: body.title, body: body.body, kind: body.kind, author: 'me', authorName: meName,
           assignee: assignee ? assignee.id : null, assigneeName: assignee ? assignee.name : null, room: roomId,
-          status: body.status || (assignee ? '진행 중' : '시작 전') });
+          status: body.status || (assignee ? '진행 중' : '시작 전'), route: body.route || null });
         if (assignee) {
           systemNote(roomId, `${ga(meName)} 문서 D${d.no} "${d.title}"을(를) ${assignee.name}에게 맡겼어요.`);
           if (assignee.native) askAgent(roomId, assignee.id,
@@ -984,7 +1022,7 @@ const server = http.createServer(async (req, res) => {
         } else if (act === 'submit') { docs.submit(doc, 'me', meName, memberIds()); announceDoc(doc); }
         else if (act === 'approve') { r = docs.approve(doc, 'me', meName, body.note, memberIds()); }
         else if (act === 'changes') { r = docs.requestChanges(doc, 'me', meName, body.note); if (r.ok) announceDoc(doc); }
-        else if (act === 'comment') { docs.addComment(doc, 'me', meName, body.text); }
+        else if (act === 'comment') { docs.addComment(doc, 'me', meName, body.text); docMentions(doc, 'me', meName, body.text); }
         else if (act === 'delete') { docs.remove(doc, 'me', meName); }
         else return sendJson(res, 404, { error: '없는 작업이에요' });
         if (!r.ok) return sendJson(res, 400, { error: r.error });
