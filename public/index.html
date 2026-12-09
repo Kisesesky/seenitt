@@ -627,6 +627,73 @@
   .tag.stage { background: none; border: 1px solid #d9a23a; color: #b5862c; }
   .tag.me { background: var(--accent); color: #fff; }
   .col-empty { color: var(--muted); font-size: 12.5px; padding: 6px 4px; }
+  /* 문서함: 노션식 표 */
+  .docs-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .docs-views { display: flex; gap: 2px; }
+  .docs-views button { border: 0; background: none; color: var(--muted); padding: 8px 10px; font-size: 13.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .docs-views button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--text); }
+  .docs-bar .docs-filter { margin: 0 0 6px auto; }
+  .dtable { display: grid; font-size: 14px; }
+  .drow { display: grid; grid-template-columns: minmax(220px, 2.4fr) 92px 92px 1fr 1fr 80px 74px; align-items: stretch; gap: 0; border-bottom: 1px solid var(--line); text-align: left; background: none; border-left: 0; border-right: 0; border-top: 0; color: inherit; padding: 0; width: 100%; font: inherit; cursor: pointer; }
+  .drow > span { display: flex; align-items: center; padding: 9px 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--line); }
+  .drow > span:last-child { border-right: 0; }
+  .drow:hover { background: var(--panel); }
+  .drow.head { cursor: default; color: var(--muted); font-size: 12.5px; }
+  .drow.head:hover { background: none; }
+  .drow .dt { font-weight: 600; gap: 8px; }
+  .drow > span.dm, .drow > span:not(.dt) { display: block; line-height: 22px; }
+  .drow .dt svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+  .drow .dt small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .drow .dm { color: var(--muted); font-size: 13px; }
+  .drow.mine .dt::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .st { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 12.5px; background: var(--soft); color: var(--text); }
+  .st[data-st="진행 중"] { background: #e3edfb; color: #2457a6; }
+  .st[data-st="검토 중"] { background: #fbf0d9; color: #8a5d0d; }
+  .st[data-st="완료"] { background: #e2f3e8; color: #1f7a45; }
+  .st[data-st="보류"] { background: #f1e6e6; color: #8b3b3b; }
+  .dtable-empty { padding: 26px 10px; color: var(--muted); font-size: 14px; }
+  .dtable-new { text-align: left; border: 0; background: none; color: var(--muted); padding: 9px 10px; font-size: 14px; border-bottom: 1px solid var(--line); }
+  .dtable-new:hover { background: var(--panel); color: var(--text); }
+  /* 문서 한 장: 노션식 페이지 */
+  .dpage { max-width: 760px; margin: 0 auto; padding-bottom: 60px; }
+  .dpage[hidden] { display: none; }
+  .crumb { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin: 4px 0 26px; }
+  .crumb > button { border: 0; background: none; color: var(--muted); padding: 3px 6px; border-radius: 6px; font-size: 13px; }
+  .crumb > button:hover { background: var(--panel); color: var(--text); }
+  .crumb .acts { margin-left: auto; display: flex; gap: 6px; }
+  .dpage .ptitle { font-size: 32px; font-weight: 700; line-height: 1.25; margin: 0 0 18px; overflow-wrap: anywhere; letter-spacing: -0.01em; }
+  .dpage input.ptitle { width: 100%; border: 0; background: none; color: inherit; font-family: inherit; padding: 0; outline: none; }
+  .props { display: grid; grid-template-columns: 110px 1fr; gap: 2px 8px; font-size: 14px; margin-bottom: 18px; }
+  .props dt { color: var(--muted); padding: 5px 0; display: flex; align-items: center; gap: 6px; }
+  .props dd { margin: 0; padding: 4px 0; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .props .app-icon, .props .role-ini { width: 20px; height: 20px; border-radius: 5px; font-size: 11px; }
+  #docs.page > .home-head { display: none; }
+  #docs.page .dpage { padding-top: 18px; }
+  .props select { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 4px; margin-left: -5px; }
+  .props select:hover, .props select:focus { border-color: var(--line); background: var(--panel); }
+  .dpage hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0 22px; }
+  .dpage .pbody { font-size: 15.5px; line-height: 1.75; overflow-wrap: anywhere; }
+  .dpage .pbody h2, .dpage .pbody h3 { font-size: 20px; margin: 26px 0 8px; }
+  .dpage .pbody h3 { font-size: 17px; }
+  .dpage .pbody p { margin: 0 0 10px; }
+  .dpage .pbody ul { margin: 0 0 10px; padding-left: 22px; }
+  .dpage .pbody code { background: var(--panel); border-radius: 5px; padding: 1px 5px; font-size: 13.5px; color: #c0392b; }
+  .dpage .pbody pre { background: var(--panel); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-size: 13px; }
+  .dpage textarea.pedit { width: 100%; box-sizing: border-box; min-height: 340px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; font-size: 15px; line-height: 1.7; padding: 12px 14px; resize: vertical; }
+  .decide { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 22px; font-size: 14px; }
+  .decide span { margin-right: auto; }
+  .decide button, .crumb .acts button, .pfoot button { padding: 5px 12px; font-size: 13px; border-radius: 8px; }
+  .psec { font-size: 13px; font-weight: 600; color: var(--muted); margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .pcmt { display: grid; grid-template-columns: 28px 1fr; gap: 10px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; }
+  .pcmt .app-icon, .pcmt .role-ini { width: 26px; height: 26px; border-radius: 50%; }
+  .pcmt b { font-weight: 600; margin-right: 6px; }
+  .pcmt small { color: var(--muted); font-size: 12px; }
+  .pcmt .tx { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pcmt.fb .tx { border-left: 3px solid #d9a23a; padding-left: 8px; }
+  .pfoot { display: grid; gap: 8px; }
+  .pfoot textarea { width: 100%; box-sizing: border-box; min-height: 64px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; font-size: 14px; padding: 9px 11px; resize: vertical; }
+  .pfoot .row { display: flex; gap: 8px; justify-content: flex-end; }
+  .phist { margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); display: grid; gap: 4px; }
   /* 문서 보기 */
   .doc-view { display: grid; gap: 14px; max-height: min(78vh, 900px); overflow-y: auto; }
   .doc-view h4 { font-size: 18px !important; overflow-wrap: anywhere; }
@@ -864,6 +931,12 @@
     .left { display: none; }
     #rooms-toggle, #home-rooms-toggle, #docs-rooms-toggle { display: grid; }
     #docs { padding: 0 16px 30px; }
+    .drow { grid-template-columns: 1fr 84px; }
+    .drow > span:nth-child(n+3) { display: none; }
+    .drow > span:nth-child(2) { border-right: 0; }
+    .docs-bar .docs-filter { margin-left: 0; }
+    .dpage .ptitle { font-size: 25px; }
+    .props { grid-template-columns: 88px 1fr; }
     #docs .home-head p { display: none; }
     .docs-tools button { white-space: nowrap; padding: 6px 12px; }
     .board { grid-template-columns: repeat(5, 78vw); scroll-snap-type: x mandatory; }
@@ -989,8 +1062,12 @@
           <button type="button" class="primary small round" id="docs-new">새 문서</button>
         </div>
       </div>
-      <div class="docs-filter" id="docs-filter"></div>
-      <div class="board" id="board"></div>
+      <div id="docs-list">
+        <div class="docs-bar"><div class="docs-views" id="docs-views"><button type="button" data-dv="table" class="on">표</button><button type="button" data-dv="board">보드</button></div><div class="docs-filter" id="docs-filter"></div></div>
+        <div class="dtable" id="dtable"></div>
+        <div class="board" id="board" hidden></div>
+      </div>
+      <article class="dpage" id="doc-page" hidden></article>
     </section>
     <header>
       <button type="button" class="friends-toggle" id="rooms-toggle" title="방 목록" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -3488,6 +3565,7 @@
   let docsRoomsAt = 0;
   let openDocNo = null;
   function openDocs() {
+    if (docsOn && !$('doc-page').hidden) { showDocPage(false); return; }
     if (homeOn) { homeOn = false; document.body.classList.remove('home'); $('home').hidden = true; }
     docsOn = true;
     document.body.classList.add('docs');
@@ -3502,6 +3580,8 @@
   }
   function leaveDocs() {
     docsOn = false;
+    openDocNo = null; docEditing = false;
+    $('docs-list').hidden = false; $('doc-page').hidden = true; $('docs').classList.remove('page');
     document.body.classList.remove('docs');
     $('docs').hidden = true;
     roomsKey = '';
@@ -3516,31 +3596,60 @@
     if (!docsData) return { id };
     return docsData.members.find(m => m.id === id) || { id };
   }
+  let docsView = ui.docsView || 'table';
+  let docEditing = false;
+  let openDocAt = '';
+  const stPill = st => `<span class="st" data-st="${st}">${st}</span>`;
+  const stageText = x => (x.status === '검토 중' && x.stage ? (x.stage === 5 ? '내 확인' : `${x.stageName} 검토`) : x.status === '완료' ? '결재 끝' : '');
   function renderDocs() {
     const d = docsData;
     if (!d || !d.docs) return;
     const mineN = d.docs.filter(docNeedsMe).length;
     $('rail-docs-n').hidden = !mineN; $('rail-docs-n').textContent = mineN;
     $('docs-row-sub').textContent = mineN ? `확인할 문서 ${mineN}개` : '보고서 · 결재';
-    const key = JSON.stringify([d.docs.map(x => [x.no, x.status, x.stage, x.updatedAt, x.title, x.comments.length]), docsFilter, Math.floor(Date.now() / 60000)]);
+    // 열어 둔 문서가 다른 사람 손에 바뀌었으면 다시 그린다 (쓰는 중이면 그대로 둔다)
+    if (openDocNo && !docEditing) {
+      const cur = d.docs.find(x => x.no === openDocNo);
+      const typing = $('dc-text') && $('dc-text').value.trim();
+      if (cur && cur.updatedAt !== openDocAt && !typing) { openDocAt = cur.updatedAt; drawDoc(cur); }
+    }
+    const key = JSON.stringify([d.docs.map(x => [x.no, x.status, x.stage, x.updatedAt, x.title, x.comments.length]), docsFilter, docsView, Math.floor(Date.now() / 60000)]);
     if (key === docsKey) return;
     docsKey = key;
+    $('docs-views').querySelectorAll('[data-dv]').forEach(b => b.classList.toggle('on', b.dataset.dv === docsView));
     const filters = [['all', '전체', d.docs.length], ['me', '내 확인 필요', mineN], ['dev', '개발요청', d.docs.filter(x => x.kind === '개발요청').length], ['report', '보고', d.docs.filter(x => x.kind === '보고').length]];
     $('docs-filter').innerHTML = filters.map(([k, label, n]) => `<button type="button" data-df="${k}" class="${docsFilter === k ? 'on' : ''}">${label}${n ? `<b>${n}</b>` : ''}</button>`).join('');
     const shown = d.docs.filter(x => docsFilter === 'all' || (docsFilter === 'me' && docNeedsMe(x)) || (docsFilter === 'dev' && x.kind === '개발요청') || (docsFilter === 'report' && x.kind === '보고'))
-      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-    $('board').innerHTML = d.statuses.map(st => {
-      const items = shown.filter(x => x.status === st);
-      return `<section class="col" data-st="${st}"><div class="col-head"><i></i>${st}<span class="n">${items.length}</span></div><div class="col-list">${items.map(x => `
-        <button type="button" class="dcard ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
-          <b>${esc(x.title)}</b>
-          <span class="meta"><span class="tag">D${x.no}</span><span class="tag">${esc(x.kind)}</span>${x.stage ? `<span class="tag ${x.stage === 5 ? 'me' : 'stage'}">${x.stage === 5 ? '내 확인' : esc(x.stageName) + ' 검토'}</span>` : ''}</span>
-          <span class="meta">${esc(x.authorName)}${x.assigneeName && x.assigneeName !== x.authorName ? ` → ${esc(x.assigneeName)}` : ''} · ${esc(ago(x.updatedAt))}${x.comments.length ? ` · 댓글 ${x.comments.length}` : ''}</span>
-        </button>`).join('') || '<div class="col-empty">없음</div>'}</div></section>`;
-    }).join('');
+      .sort((a, b) => (docNeedsMe(b) - docNeedsMe(a)) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    $('dtable').hidden = docsView !== 'table';
+    $('board').hidden = docsView !== 'board';
+    if (docsView === 'table') {
+      $('dtable').innerHTML = `<div class="drow head"><span>제목</span><span>상태</span><span>결재</span><span>작성</span><span>담당</span><span>종류</span><span>수정</span></div>`
+        + shown.map(x => `<button type="button" class="drow ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
+          <span class="dt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg>${esc(x.title)} <small>D${x.no}</small></span>
+          <span>${stPill(x.status)}</span><span class="dm">${esc(stageText(x))}</span>
+          <span class="dm">${esc(x.authorName)}</span><span class="dm">${esc(x.assigneeName || '')}</span>
+          <span class="dm">${esc(x.kind)}</span><span class="dm">${esc(ago(x.updatedAt))}</span></button>`).join('')
+        + (shown.length ? '' : '<div class="dtable-empty">문서가 없어요. AI에게 "보고서로 써 줘"라고 하거나 새 문서를 만들어 보세요.</div>')
+        + '<button type="button" class="dtable-new" data-dnew>＋ 새 문서</button>';
+    } else {
+      $('board').innerHTML = d.statuses.map(st => {
+        const items = shown.filter(x => x.status === st);
+        return `<section class="col" data-st="${st}"><div class="col-head"><i></i>${st}<span class="n">${items.length}</span></div><div class="col-list">${items.map(x => `
+          <button type="button" class="dcard ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
+            <b>${esc(x.title)}</b>
+            <span class="meta"><span class="tag">D${x.no}</span><span class="tag">${esc(x.kind)}</span>${stageText(x) ? `<span class="tag ${x.stage === 5 ? 'me' : 'stage'}">${esc(stageText(x))}</span>` : ''}</span>
+            <span class="meta">${esc(x.authorName)}${x.assigneeName && x.assigneeName !== x.authorName ? ` → ${esc(x.assigneeName)}` : ''} · ${esc(ago(x.updatedAt))}</span>
+          </button>`).join('') || '<div class="col-empty">없음</div>'}</div></section>`;
+      }).join('');
+    }
   }
   $('docs-filter').addEventListener('click', e => { const b = e.target.closest('[data-df]'); if (b) { docsFilter = b.dataset.df; docsKey = ''; renderDocs(); } });
-  $('board').addEventListener('click', e => { const c = e.target.closest('[data-doc]'); if (c) openDoc(c.dataset.doc); });
+  $('docs-views').addEventListener('click', e => { const b = e.target.closest('[data-dv]'); if (b) { docsView = ui.docsView = b.dataset.dv; saveUi(); docsKey = ''; renderDocs(); } });
+  $('docs-list').addEventListener('click', e => {
+    if (e.target.closest('[data-dnew]')) return newDoc();
+    const c = e.target.closest('[data-doc]'); if (c) openDoc(c.dataset.doc);
+  });
 
   // 아주 간단한 마크다운 (제목·목록·굵게·코드). 먼저 이스케이프해서 안전하게.
   function mdHtml(src) {
@@ -3554,71 +3663,75 @@
       if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${inline(li[1])}</li>`; continue; }
       if (list) { out += '</ul>'; list = false; }
       const h = l.match(/^(#{1,3})\s+(.*)/);
-      if (h) out += `<h${h[1].length + 1 > 3 ? 3 : h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1 > 3 ? 3 : h[1].length + 1}>`;
+      if (h) { const n = h[1].length === 3 ? 3 : 2; out += `<h${n}>${inline(h[2])}</h${n}>`; }
       else if (l.trim()) out += `<p>${inline(l)}</p>`;
     }
     if (list) out += '</ul>';
     if (code) out += '</pre>';
     return out || '<p class="muted">내용이 없어요.</p>';
   }
-  // 결재 줄: 작성자 직급 → … → 대표 (사람이 있는 직급만)
+  // 결재 줄: 작성자 → 직급들 → 대표 (사람이 있는 직급만)
   function chainHtml(x) {
     const has = new Set(docsData.members.map(m => m.rank));
     const start = Math.max(x.author === 'me' ? 0 : (docMemberLook(x.author).rank || 1), x.assignee ? (docMemberLook(x.assignee).rank || 1) : 0);
     const steps = [1, 2, 3, 4].filter(r => r > start && has.has(r)).concat(5);
     const cur = x.status === '검토 중' ? x.stage : x.status === '완료' ? 6 : 0;
-    return `<div class="chain"><span class="done">${esc(x.authorName)}</span>${steps.map(r => `<em>›</em><span class="${r === cur ? 'now' : cur > r ? 'done' : ''}">${RANK_NAMES[r]}</span>`).join('')}</div>`;
+    return `<span class="chain"><span class="done">${esc(x.authorName)}</span>${steps.map(r => `<em>›</em><span class="${r === cur ? 'now' : cur > r ? 'done' : ''}">${RANK_NAMES[r]}</span>`).join('')}</span>`;
+  }
+  function memberOptions(sel) {
+    return `<option value="">비어 있음</option>` + docsData.members.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)} (${RANK_NAMES[m.rank]})</option>`).join('');
+  }
+  function showDocPage(on) {
+    $('docs').classList.toggle('page', on);
+    $('docs-list').hidden = on;
+    $('doc-page').hidden = !on;
+    if (!on) { openDocNo = null; docEditing = false; docsKey = ''; renderDocs(); }
+    $('docs').scrollTop = 0;
   }
   async function openDoc(no, { editing = false } = {}) {
+    if (!docsOn) openDocs();
     const res = await fetch(`/api/docs/${no}`);
     const data = await res.json().catch(() => ({}));
     if (!data.doc) return toast(data.error || '문서를 찾지 못했어요', true);
     if (!docsData) { const r = await fetch('/api/docs'); docsData = await r.json(); }
     openDocNo = data.doc.no;
-    drawDoc(data.doc, editing);
+    openDocAt = data.doc.updatedAt;
+    docEditing = editing;
+    drawDoc(data.doc);
+    showDocPage(true);
   }
-  function memberOptions(sel) {
-    return `<option value="">없음</option>` + docsData.members.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)} (${RANK_NAMES[m.rank]})</option>`).join('');
+  function whoIcon(id, name) {
+    if (id === 'me') return `<span class="role-ini">나</span>`;
+    return roleIcon({ ...docMemberLook(id), name });
   }
-  function drawDoc(x, editing) {
-    if (editing) {
-      return openModal(`<div class="doc-view">
-        <h4>D${x.no} 고치기</h4>
-        <div class="doc-form">
-          <label>제목<input id="df-title" value="${esc(x.title)}"></label>
-          <div class="doc-row">
-            <label>종류<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-            <label>담당<select id="df-assignee">${memberOptions(x.assignee)}</select></label>
-          </div>
-          <label>상태<select id="df-status">${docsData.statuses.map(k => `<option ${k === x.status ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-          <label>내용 (마크다운)<textarea id="df-body" class="big">${esc(x.body || '')}</textarea></label>
-        </div>
-        <div class="modal-actions"><button type="button" class="ghost" data-dact="view">취소</button><button type="button" class="primary" data-dact="save">저장</button></div>
-      </div>`, { wide: true });
-    }
+  function drawDoc(x) {
+    const ed = docEditing;
     const review = x.status === '검토 중';
     const canSubmit = ['시작 전', '진행 중', '보류'].includes(x.status) && (x.author !== 'me' || x.assignee);
-    openModal(`<div class="doc-view">
-      <h4>${esc(x.title)}</h4>
-      <div class="doc-meta"><span>D${x.no} · ${esc(x.kind)}</span><span>상태 <b>${esc(x.status)}</b></span><span>작성 <b>${esc(x.authorName)}</b></span>${x.assigneeName ? `<span>담당 <b>${esc(x.assigneeName)}</b></span>` : ''}${x.roomName ? `<span>${esc(x.roomName)}</span>` : ''}<span>${esc(ago(x.updatedAt))}</span></div>
-      ${chainHtml(x)}
-      ${review && x.stage < 5 && x.reviewers.length ? `<div class="muted" style="font-size:13px">지금 ${esc(x.reviewers.join(', '))}이(가) 검토하고 있어요. 바로 결정해도 돼요.</div>` : ''}
-      <div class="doc-body">${mdHtml(x.body)}</div>
-      <div class="doc-acts">
-        ${review ? `<button type="button" class="primary" data-dact="approve">${x.stage === 5 ? '승인 (완료)' : '바로 승인 (완료)'}</button><button type="button" class="ghost" data-dact="changes">수정 요청</button>` : ''}
-        ${canSubmit ? '<button type="button" class="primary" data-dact="submit">검토 올리기</button>' : ''}
-        <button type="button" class="ghost" data-dact="edit">고치기</button>
-        ${x.status !== '보류' && x.status !== '완료' ? '<button type="button" class="ghost" data-dact="hold">보류</button>' : ''}
-        <button type="button" class="ghost" data-dact="delete" style="margin-left:auto;color:var(--error)">삭제</button>
-      </div>
-      <div class="doc-sec">의견 · 댓글 ${x.comments.length || ''}</div>
-      <div class="doc-cmts">${x.comments.map(c => `<div class="doc-cmt ${c.kind === 'feedback' ? 'fb' : ''}"><small>${esc(c.whoName)}${c.kind === 'feedback' ? ' · 수정 요청' : c.kind === 'approval' ? ' · 승인 의견' : ''} · ${esc(ago(c.at))}</small>${esc(c.text)}</div>`).join('')}
-        <textarea id="dc-text" placeholder="댓글 또는 지시를 남겨요. 수정 요청을 누르면 이 내용이 담당자에게 전달돼요."></textarea>
-        <div class="modal-actions"><button type="button" class="ghost" data-dact="close">닫기</button><button type="button" class="primary" data-dact="comment">댓글 남기기</button></div>
-      </div>
-      <div class="doc-sec">기록</div>
-      <ol class="doc-hist">${x.history.map(h => `<li>${esc(h.whoName)} · ${esc(h.action)}${h.note ? ` — ${esc(h.note)}` : ''} <span>(${esc(ago(h.at))})</span></li>`).join('')}</ol>
-    </div>`, { wide: true });
+    const crumb = `<div class="crumb"><button type="button" data-dact="back">문서함</button><span>/</span><span>${esc(x.title)}</span>
+      <span class="acts">${ed ? '<button type="button" class="ghost" data-dact="view">취소</button><button type="button" class="primary" data-dact="save">저장</button>'
+        : `${canSubmit ? '<button type="button" class="ghost" data-dact="submit">검토 올리기</button>' : ''}<button type="button" class="ghost" data-dact="edit">편집</button><button type="button" class="ghost" data-dact="delete" style="color:var(--error)">삭제</button>`}</span></div>`;
+    const props = `<dl class="props">
+      <dt>상태</dt><dd>${ed ? `<select id="df-status">${docsData.statuses.map(k => `<option ${k === x.status ? 'selected' : ''}>${k}</option>`).join('')}</select>` : stPill(x.status)}</dd>
+      <dt>결재</dt><dd>${chainHtml(x)}</dd>
+      <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}</dd>
+      <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee)}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}` : '<span class="muted">비어 있음</span>')}</dd>
+      <dt>종류</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
+      ${x.roomName ? `<dt>방</dt><dd>${esc(x.roomName)}</dd>` : ''}
+      <dt>수정</dt><dd class="muted">${esc(ago(x.updatedAt))}</dd>
+    </dl>`;
+    const decide = review && !ed ? `<div class="decide"><span>${x.stage === 5 ? '내가 확인할 차례예요.' : `지금 ${esc(x.reviewers.join(', ') || x.stageName)} 검토 중이에요. 바로 결정해도 돼요.`}</span>
+      <button type="button" class="ghost" data-dact="changes">수정 요청</button><button type="button" class="primary" data-dact="approve">승인</button></div>` : '';
+    $('doc-page').innerHTML = crumb
+      + (ed ? `<input class="ptitle" id="df-title" value="${esc(x.title)}" placeholder="제목 없음">` : `<h1 class="ptitle">${esc(x.title)}</h1>`)
+      + props + decide + '<hr>'
+      + (ed ? `<textarea class="pedit" id="df-body" placeholder="내용을 써요. # 제목, - 목록, **굵게**를 쓸 수 있어요.">${esc(x.body || '')}</textarea>` : `<div class="pbody">${mdHtml(x.body)}</div>`)
+      + (ed ? '' : `<div class="psec">댓글 ${x.comments.length || ''}</div>
+        ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b><small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${esc(c.text)}</div></div></div>`).join('')}
+        <div class="pfoot"><textarea id="dc-text" placeholder="댓글이나 지시를 남겨요. 수정 요청을 누르면 이 내용이 담당자에게 전달돼요."></textarea>
+          <div class="row"><button type="button" class="primary" data-dact="comment">댓글 남기기</button></div></div>
+        <div class="psec">기록</div>
+        <ul class="phist">${x.history.slice().reverse().map(h => `<li>${esc(ago(h.at))} · ${esc(h.whoName)} ${esc(h.action)}${h.note ? ` — ${esc(h.note)}` : ''}</li>`).join('')}</ul>`);
   }
   async function docAct(no, act, body) {
     const res = await postJson(`/api/docs/${no}/${act}`, body);
@@ -3626,41 +3739,55 @@
     docsKey = ''; refresh();
     return res.doc;
   }
-  $('modal-box').addEventListener('click', async e => {
+  function newDoc() {
+    openDocNo = null; docEditing = true;
+    $('doc-page').innerHTML = `<div class="crumb"><button type="button" data-dact="back">문서함</button><span>/</span><span>새 문서</span>
+      <span class="acts"><button type="button" class="ghost" data-dact="back">취소</button><button type="button" class="primary" data-dact="new-save">만들기</button></span></div>
+      <input class="ptitle" id="df-title" placeholder="제목 없음">
+      <dl class="props">
+        <dt>담당</dt><dd><select id="df-assignee">${memberOptions(null)}</select></dd>
+        <dt>종류</dt><dd><select id="df-kind">${docsData.kinds.map(k => `<option>${k}</option>`).join('')}</select></dd>
+      </dl><hr>
+      <textarea class="pedit" id="df-body" placeholder="내용이나 지시를 써요. 담당 AI를 고르면 이걸 지시로 보고 문서를 써서 결재로 올려요."></textarea>`;
+    showDocPage(true);
+    $('df-title').focus();
+  }
+  $('doc-page').addEventListener('click', async e => {
     const b = e.target.closest('[data-dact]');
     if (!b) return;
     const act = b.dataset.dact;
     const no = openDocNo;
     const note = () => ($('dc-text') ? $('dc-text').value.trim() : '');
-    if (act === 'close') return closeModal();
+    if (act === 'back') return showDocPage(false);
     if (act === 'view') return openDoc(no);
     if (act === 'edit') return openDoc(no, { editing: true });
     if (act === 'new-save') {
       const title = $('df-title').value.trim();
-      if (!title) return toast('제목을 적어 주세요', true);
+      if (!title) { $('df-title').focus(); return toast('제목을 적어 주세요', true); }
       const res = await postJson('/api/docs', { title, body: $('df-body').value, kind: $('df-kind').value, assignee: $('df-assignee').value || null });
       if (res.error) return toast(res.error, true);
       toast(res.doc.assigneeName ? `${res.doc.assigneeName}에게 맡겼어요` : '문서를 만들었어요');
       docsKey = ''; refresh();
       return openDoc(res.doc.no);
     }
-    if (act === 'role') return;
     let doc = null;
-    if (act === 'save') doc = await docAct(no, 'edit', { title: $('df-title').value.trim(), body: $('df-body').value, kind: $('df-kind').value, status: $('df-status').value, assignee: $('df-assignee').value || null });
+    if (act === 'save') {
+      doc = await docAct(no, 'edit', { title: $('df-title').value.trim(), body: $('df-body').value, kind: $('df-kind').value, status: $('df-status').value, assignee: $('df-assignee').value || null });
+      if (doc) docEditing = false;
+    }
     else if (act === 'approve') { doc = await docAct(no, 'approve', { note: note() }); if (doc) toast('승인했어요'); }
     else if (act === 'changes') {
-      if (!note()) { $('dc-text').focus(); return toast('무엇을 고칠지 댓글 칸에 적어 주세요', true); }
+      if (!note()) { $('dc-text').focus(); $('dc-text').scrollIntoView({ block: 'center' }); return toast('무엇을 고칠지 댓글 칸에 적고 다시 눌러 주세요', true); }
       doc = await docAct(no, 'changes', { note: note() }); if (doc) toast('수정을 요청했어요');
     }
     else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
-    else if (act === 'hold') doc = await docAct(no, 'edit', { status: '보류' });
     else if (act === 'comment') { if (!note()) return; doc = await docAct(no, 'comment', { text: note() }); }
     else if (act === 'delete') {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 삭제'; return; }
-      if (await docAct(no, 'delete', {})) { closeModal(); toast('문서를 지웠어요'); }
+      if (await docAct(no, 'delete', {})) { showDocPage(false); toast('문서를 지웠어요'); }
       return;
     }
-    if (doc) drawDoc(doc, false);
+    if (doc) { openDocAt = doc.updatedAt; drawDoc(doc); }
   });
   $('modal-box').addEventListener('change', async e => {
     const sel = e.target.closest('[data-role-id]');
@@ -3673,21 +3800,10 @@
   });
   $('docs-new').addEventListener('click', async () => {
     if (!docsData) { const r = await fetch('/api/docs'); docsData = await r.json(); }
-    openDocNo = null;
-    openModal(`<div class="doc-view">
-      <h4>새 문서</h4>
-      <div class="doc-form">
-        <label>제목<input id="df-title" placeholder="예: 이번 주 채용 공고 초안"></label>
-        <div class="doc-row">
-          <label>종류<select id="df-kind">${docsData.kinds.map(k => `<option>${k}</option>`).join('')}</select></label>
-          <label>맡길 AI<select id="df-assignee">${memberOptions(null)}</select></label>
-        </div>
-        <label>내용 또는 지시 (마크다운)<textarea id="df-body" class="big" placeholder="AI에게 맡기면 이 내용을 지시로 보고 문서를 써서 결재로 올려요."></textarea></label>
-      </div>
-      <div class="modal-actions"><button type="button" class="ghost" data-dact="close">취소</button><button type="button" class="primary" data-dact="new-save">만들기</button></div>
-    </div>`, { wide: true });
-    $('df-title').focus();
+    if (!docsOn) openDocs();
+    newDoc();
   });
+
   // 직급 목록: 높은 직급부터, 같은 직급이면 내 맥 AI 먼저. 아바타는 앱 아이콘으로 통일.
   function roleIcon(m) {
     const n = (m.name || '').toLowerCase();
@@ -3890,7 +4006,8 @@
     if (b.contains('friends-open')) { b.remove('friends-open'); return true; }
     if (threadId) { threadId = null; renderThread(); return true; }
     if (b.contains('notes-open')) { toggleNotes(false); return true; }
-    if (!homeOn && view !== 'chat') { setView('chat'); return true; }
+    if (docsOn && !$('doc-page').hidden) { showDocPage(false); return true; }
+    if (!homeOn && !docsOn && view !== 'chat') { setView('chat'); return true; }
     return false;
   }
   history.replaceState({ seenit: 'base' }, '', location.hash || '#');
