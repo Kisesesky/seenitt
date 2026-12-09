@@ -67,7 +67,7 @@ function renderDocs() {
   if (docsView === 'table') {
     $('dtable').innerHTML = `<div class="drow head"><span>제목</span><span>상태</span><span>결재</span><span>작성</span><span>담당</span><span>종류</span><span>수정</span></div>`
       + shown.map(x => `<button type="button" class="drow ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
-        <span class="dt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg>${esc(x.title)} <small>D${x.no}</small></span>
+        <span class="dt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg>${esc(x.title)} <small>D${x.no}</small>${x.deleteRequest ? '<span class="st del-tag">삭제 요청</span>' : ''}</span>
         <span>${stPill(x.status)}</span><span class="dm">${esc(stageText(x))}</span>
         <span class="dm">${esc(x.authorName)}</span><span class="dm">${esc(x.assigneeName || '')}</span>
         <span class="dm">${esc(x.kind)}</span><span class="dm">${esc(ago(x.updatedAt))}</span></button>`).join('')
@@ -200,11 +200,13 @@ function drawDoc(x) {
     ${x.roomName ? `<dt>방</dt><dd>${esc(x.roomName)}</dd>` : ''}
     <dt>수정</dt><dd class="muted">${esc(ago(x.updatedAt))}</dd>
   </dl>`;
+  const delReq = x.deleteRequest && !ed ? `<div class="decide del"><span>${esc(x.deleteRequest.whoName)}이(가) 삭제를 요청했어요${x.deleteRequest.reason ? `: ${esc(x.deleteRequest.reason)}` : ''}</span>
+    <button type="button" class="ghost" data-dact="delete-reject">거절</button><button type="button" class="danger-btn" data-dact="delete-approve">삭제 승인</button></div>` : '';
   const decide = review && !ed ? `<div class="decide"><span>${x.stage === 5 ? '내가 확인할 차례예요.' : `지금 ${esc(x.reviewers.join(', ') || x.stageName)} 검토 중이에요. 바로 결정해도 돼요.`}</span>
     <button type="button" class="ghost" data-dact="changes">수정 요청</button><button type="button" class="primary" data-dact="approve">승인</button></div>` : '';
   $('doc-page').innerHTML = crumb
     + (ed ? `<input class="ptitle" id="df-title" value="${esc(x.title)}" placeholder="제목 없음">` : `<h1 class="ptitle">${esc(x.title)}</h1>`)
-    + props + decide + '<hr>'
+    + props + delReq + decide + '<hr>'
     + (ed ? `<textarea class="pedit" id="df-body" placeholder="내용을 써요. # 제목, - 목록, **굵게**를 쓸 수 있어요.">${esc(x.body || '')}</textarea>` : `<div class="pbody">${mdHtml(x.body)}</div>`)
     + (ed ? '' : `<div class="psec">댓글 ${x.comments.length || ''}</div>
       ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b><small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${docInline(esc(c.text))}</div></div></div>`).join('')}
@@ -309,6 +311,11 @@ $('doc-page').addEventListener('click', async e => {
   }
   else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
   else if (act === 'comment') { if (!note()) return; doc = await docAct(no, 'comment', { text: note() }); }
+  else if (act === 'delete-approve') {
+    if (await docAct(no, 'delete', {})) { showDocPage(false); toast('요청대로 문서를 지웠어요'); }
+    return;
+  }
+  else if (act === 'delete-reject') { doc = await docAct(no, 'delete-reject', { note: note() }); if (doc) toast('삭제 요청을 거절했어요'); }
   else if (act === 'delete') {
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 삭제'; return; }
     if (await docAct(no, 'delete', {})) { showDocPage(false); toast('문서를 지웠어요'); }

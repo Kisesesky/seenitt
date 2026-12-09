@@ -895,6 +895,10 @@ body.docs .friends-side, body.docs .thread-side, body.docs .notes-side { display
 .w-item .t .dec-tag[data-t="approval"] { background: #fde8e4; color: #a33d2a; }
 .w-item .t .dec-tag[data-t="doc"] { background: #fbf0d9; color: #8a5d0d; }
 .w-item .t .dec-tag[data-t="call"] { background: #e3edfb; color: #2457a6; }
+.w-item .t .dec-tag[data-t="delete"] { background: #f1e6e6; color: #8b3b3b; }
+.decide.del { border-color: #e9b8b8; }
+.danger-btn { background: var(--error); border: 1px solid var(--error); color: #fff; }
+.del-tag { background: #f1e6e6 !important; color: #8b3b3b !important; margin-left: 6px; font-weight: 600; }
 .team-prog { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .team-prog span { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .team-prog span b { color: var(--text); font-weight: 600; margin-right: 4px; }

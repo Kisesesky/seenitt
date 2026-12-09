@@ -217,10 +217,10 @@ function renderHome() {
     : '<div class="w-empty">AI가 @나로 부른 글이 없어요.</div>', { n: newM ? `새 ${newM}` : '' });
   // 대표 결정 대기: 승인 요청 · 내 차례 문서 · 아직 확인 안 한 @나 호출. 처리하면 목록에서 빠진다.
   const dec = h.decisions || [];
-  const TYPE = { approval: '승인 요청', doc: '문서 확인', call: '호출' };
+  const TYPE = { approval: '승인 요청', doc: '문서 확인', call: '호출', delete: '삭제 요청' };
   const decisionsW = w('대표 결정 대기', dec.length ? `<div class="w-list">${dec.slice(0, 8).map(d => {
     const av = avatarOf(h.agents.find(a => a.id === d.author) || h.guests.find(g => g.id === d.author) || { id: d.author });
-    const go = d.type === 'doc' ? `data-go-doc="${d.docNo}"` : `data-go-room="${d.room}" data-go-msg="${d.parent || d.id}"${d.parent ? ` data-go-sub="${d.id}"` : ''}${d.type === 'call' ? ` data-call-seen="${d.room}|${d.id}"` : ''}`;
+    const go = d.docNo ? `data-go-doc="${d.docNo}"` : `data-go-room="${d.room}" data-go-msg="${d.parent || d.id}"${d.parent ? ` data-go-sub="${d.id}"` : ''}${d.type === 'call' ? ` data-call-seen="${d.room}|${d.id}"` : ''}`;
     return `<button type="button" class="w-item" ${go}>${av}
       <span class="t"><b><span class="dec-tag" data-t="${d.type}">${TYPE[d.type]}</span>${esc(d.who)}${d.roomName ? ` <span class="muted" style="display:inline;font-weight:400">· ${esc(d.roomName)}</span>` : ` <span class="muted" style="display:inline;font-weight:400">· D${d.docNo}</span>`}</b><span>${esc(d.text)}</span></span>
       <span class="r">${esc(ago(d.at))}</span></button>`;

@@ -13,7 +13,7 @@ const limits = require('./lib/limits');
 const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 10; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 11; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -612,8 +612,9 @@ async function homeView() {
       else if (MENTION_ME.test(m.text || '') && !seen.has(m.id) && Date.parse(m.at) > since) decisions.push({ type: 'call', ...base });
     });
   }
-  for (const d of docs.list()) if (d.status === '검토 중' && d.stage === docs.OWNER_RANK) {
-    decisions.push({ type: 'doc', docNo: d.no, who: d.authorName, author: d.author, text: d.title, at: d.updatedAt });
+  for (const d of docs.list()) {
+    if (d.deleteRequest) decisions.push({ type: 'delete', docNo: d.no, who: d.deleteRequest.whoName, author: d.deleteRequest.who, text: `${d.title}${d.deleteRequest.reason ? ` — ${d.deleteRequest.reason}` : ''}`, at: d.deleteRequest.at });
+    else if (d.status === '검토 중' && d.stage === docs.OWNER_RANK) decisions.push({ type: 'doc', docNo: d.no, who: d.authorName, author: d.author, text: d.title, at: d.updatedAt });
   }
   decisions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   schedules.sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt));
