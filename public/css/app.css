@@ -1317,3 +1317,71 @@ header .view-tabs span { margin-left: 2px; }
 .friend-name { font-size: var(--fs-sm); }
 .banners .offline-bar { position: static; transform: none; margin: 0; border-radius: 0; max-width: none; text-align: left; z-index: auto;
   padding: var(--sp-2) 120px var(--sp-2) var(--sp-5); background: var(--soft); color: var(--error); font-weight: 600; }
+
+/* ── 디자인개선 3단계 ── */
+/* 3-1 홈: 위 세 칸만 크게, 나머지는 카드 없이 여백으로 */
+#widgets.widgets { display: block; }
+.focus { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-6); }
+.focus-col { background: var(--soft); border-radius: var(--r-md); padding: var(--sp-4); min-width: 0; }
+.focus-col.has { background: var(--accent-soft); }
+.f-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 28px; }
+.f-head h3 { margin: 0; font-size: var(--fs-sm); font-weight: 700; }
+.f-n { font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; margin: var(--sp-1) 0 var(--sp-2); font-variant-numeric: tabular-nums; }
+.focus-col.has .f-n { color: var(--accent-text); }
+.focus-col .w-item { background: var(--bg); }
+.f-more { font-size: var(--fs-xs); margin-top: var(--sp-1); }
+.w-rest { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-6); row-gap: var(--sp-5); }
+.w-rest .widget { background: none; padding: 0; border-radius: 0; }
+.w-rest .widget.wide { grid-column: 1 / -1; }
+.w-rest .w-head h3 { font-size: var(--fs-sm); color: var(--muted); }
+@media (max-width: 900px) { .focus { grid-template-columns: 1fr; } .w-rest { grid-template-columns: 1fr; } .f-n { font-size: 32px; } }
+
+/* 3-2 나를 부른 글: 받은편지함 */
+.inbox-tabs { display: flex; align-items: center; gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-3); }
+.inbox-tabs button[data-inbox="new"], .inbox-tabs button[data-inbox="past"] { border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: 600; padding: 6px var(--sp-3); border-radius: var(--r-full); cursor: pointer; }
+.inbox-tabs button.on { background: var(--soft); color: var(--text); }
+.inbox-tabs b { color: var(--accent-text); }
+.inbox-all { margin-left: auto; }
+.inbox { display: grid; }
+.ib-item { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: 10px var(--sp-2); border-radius: var(--r-md); }
+.ib-item + .ib-item { border-top: 1px solid var(--line); border-radius: 0; }
+.ib-item:hover { background: var(--soft); }
+.ib-item .char { width: 32px; height: 32px; }
+.ib-main { min-width: 0; cursor: pointer; }
+.ib-line { font-size: var(--fs-sm); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ib-act { display: flex; gap: var(--sp-1); }
+.inbox-done { padding-top: 60px; text-align: center; }
+@media (max-width: 760px) { .ib-item { grid-template-columns: 32px minmax(0, 1fr); } .ib-act { grid-column: 2; } }
+/* 3-3 문서함: 세로 칸막이 없음, 상태는 점 + 글자, 보드는 폭에 맞게, 본문 720px */
+.drow > span { border-right: 0 !important; border-left: 0 !important; }
+.drow, .drow.head { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
+.st[data-st] { background: none !important; padding: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text) !important; }
+.st[data-st]::before { content: ''; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--muted); flex: none; }
+.st[data-st="진행 중"]::before { background: #5b8def; }
+.st[data-st="검토 중"]::before { background: #e0a020; }
+.st[data-st="완료"]::before { background: #2f9e5b; }
+.st[data-st="보류"]::before { background: #c45555; }
+.board { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); overflow-x: visible; }
+.dpage { max-width: 720px; }
+@media (max-width: 1100px) { .board { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); scroll-snap-type: none; } }
+:root[data-scheme] .st[data-st] { background: none !important; }
+/* 3-4 댓글 드로어: 원글은 맨 위에 붙어 있고(길면 그 안에서 스크롤), 댓글만 아래로 흐른다 */
+#thread-log { padding-top: 0; }
+.thread-origin { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: var(--sp-3) 0 var(--sp-2); margin: 0 calc(-1 * var(--sp-4)); padding-left: var(--sp-4); padding-right: var(--sp-4);
+  max-height: 32vh; overflow-y: auto; border-bottom: 1px solid var(--line); flex: none; }
+.thread-origin .msg { margin: 0; }
+.thread-origin .msg-actions { display: none; }
+/* 3-5 모아 보기: 여백 넓은 사진·링크 격자 */
+body.view-mentions #threads-view .gallery { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-4); }
+.gallery figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+.gallery figcaption { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.link-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-3); }
+.link-grid .link-item { margin: 0; padding: var(--sp-3) var(--sp-4); background: var(--soft); min-width: 0; }
+.link-grid .link-item:hover { background: var(--panel); }
+.link-grid .link-item > a { font-weight: 400; font-size: var(--fs-xs); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; word-break: normal; }
+.lk-host { font-size: var(--fs-md); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.col-sec h4 { margin: var(--sp-5) 0 var(--sp-3); }
+.col[data-st="진행 중"] .col-head i { background: #5b8def; }
+.col[data-st="검토 중"] .col-head i { background: #e0a020; }
+.col[data-st="완료"] .col-head i { background: #2f9e5b; }
+.col[data-st="보류"] .col-head i { background: #c45555; }

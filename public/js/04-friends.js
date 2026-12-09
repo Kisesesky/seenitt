@@ -204,7 +204,7 @@ function unreadCalls() {
 }
 function renderCalls() {
   if (typeof syncCallsNav === 'function') syncCallsNav();
-  const list = homeOn || docsOn ? [] : unreadCalls();
+  const list = homeOn || docsOn || view === 'mentions' ? [] : unreadCalls(); // 받은편지함을 보는 중엔 띠를 안 띄움
   $('calls-bar').hidden = !list.length;
   if (!list.length) return;
   const first = list[0];

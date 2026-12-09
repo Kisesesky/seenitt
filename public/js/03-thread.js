@@ -10,6 +10,7 @@ function setView(v) {
   $('threads-view').hidden = v === 'chat';
   viewKey = '';
   renderViews();
+  renderCalls();
   if (v === 'chat') $('log').scrollTop = $('log').scrollHeight;
 }
 $('form').addEventListener('submit', () => { if (view !== 'chat') setView('chat'); }); // 대화에 글을 쓰면 대화 보기로
@@ -29,10 +30,11 @@ function renderViews() {
   $('cnt-threads').style.color = newCount ? '' : 'var(--muted)';
   if (!newCount) $('cnt-threads').textContent = threads.length || '';
   const mentions = room.messages.filter(mentionsMe);
-  $('cnt-mentions').textContent = mentions.length || '';
-  $('cnt-mentions').style.color = 'var(--muted)';
+  const unreadM = unreadCalls();
+  $('cnt-mentions').textContent = unreadM.length || ''; // 배지는 안 읽은 호출 수 하나만
+  $('cnt-mentions').style.color = '';
   if (view === 'chat') return;
-  const key = JSON.stringify([view, ROOM, room.messages.length, threads.map(t => [t.m.id, t.replies.length, t.m.deleted]), mentions.map(m => m.id), seen]);
+  const key = JSON.stringify([view, ROOM, room.messages.length, threads.map(t => [t.m.id, t.replies.length, t.m.deleted]), mentions.map(m => m.id), seen, unreadM.map(m => m.id), inboxTab]);
   if (key === viewKey) return;
   viewKey = key;
   const head = m => `<div class="tl-head" style="--c:${m.author === 'me' ? 'var(--text)' : colorOf(m.author)}"><b>${esc(nameOf(m.author))}</b> · #${noOf(m.id)} · ${whenLabel(m.at)}</div>`;
@@ -52,11 +54,11 @@ function renderViews() {
       }
     }
     $('threads-view').innerHTML = `<div class="col-sec"><h4>사진 ${photos.length}</h4>${photos.length
-        ? `<div class="gallery">${photos.map(({ f, m }) => `<a href="/uploads/${f}" target="_blank" rel="noopener" title="${esc(nameOf(m.author))} · ${esc(whenLabel(m.at))}"><img src="/uploads/${f}" alt="" loading="lazy"></a>`).join('')}</div>`
+        ? `<div class="gallery">${photos.map(({ f, m }) => `<figure><a href="/uploads/${f}" target="_blank" rel="noopener" title="${esc(nameOf(m.author))} · ${esc(whenLabel(m.at))}"><img src="/uploads/${f}" alt="" loading="lazy"></a><figcaption>${esc(nameOf(m.author))} · ${esc(whenLabel(m.at))}</figcaption></figure>`).join('')}</div>`
         : '<div class="muted" style="font-size:13.5px">이 방에 올라온 사진이 없어요. 입력창의 + 에서 사진을 보낼 수 있어요.</div>'}</div>
       <div class="col-sec"><h4>링크 ${links.length}</h4>${links.length
-        ? links.map(({ u, m }) => `<div class="link-item"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 90))}</a>
-            <small>${esc(nameOf(m.author))} · #${noOf(m.id)} · ${esc(whenLabel(m.at))} · <a href="#" data-jump-chat="${m.id}" style="font-weight:400">대화에서 보기</a></small></div>`).join('')
+        ? `<div class="link-grid">${links.map(({ u, m }) => { const host = u.replace(/^https?:\/\//, '').split(/[/?#]/)[0]; return `<div class="link-item"><b class="lk-host">${esc(host)}</b><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 90))}</a>
+            <small>${esc(nameOf(m.author))} · #${noOf(m.id)} · ${esc(whenLabel(m.at))} · <a href="#" data-jump-chat="${m.id}" style="font-weight:400">대화에서 보기</a></small></div>`; }).join('')}</div>`
         : '<div class="muted" style="font-size:13.5px">이 방에 올라온 링크가 없어요.</div>'}</div>`;
     return;
   }
@@ -72,12 +74,33 @@ function renderViews() {
       </div></div>`;
     }).join('') : `<div class="tl-empty"><b style="color:var(--text)">아직 댓글이 없어요</b><br>대화에서 메시지에 마우스를 올리고 <b>댓글</b>을 누르면 그 글에 댓글을 달 수 있어요. 휴대폰은 메시지를 한 번 누르면 나와요.<br>댓글은 그 글 아래로 모여서, 대화창이 어지러워지지 않아요.</div>`;
   } else {
-    $('threads-view').innerHTML = mentions.length ? [...mentions].reverse().map(m => `<div class="tl-item" data-jump-chat="${m.id}">${face(m)}<div style="min-width:0">${head(m)}
-        <div class="tl-text">${withMentions(m.text)}</div></div></div>`).join('')
-      : `<div class="tl-empty"><b style="color:var(--text)">나를 부른 글이 없어요</b><br>AI가 <b>@나</b>나 <b>@모두</b>로 부른 글이 여기 모여요.</div>`;
+    // 3-2 받은편지함: 안 읽은 호출만. 확인하면 '지난 호출'로 옮겨 간다
+    const unreadIds = new Set(unreadM.map(m => m.id));
+    const past = mentions.filter(m => !unreadIds.has(m.id)).reverse();
+    const list = inboxTab === 'past' ? past : [...unreadM].reverse();
+    const line = m => (m.deleted ? '삭제된 메시지예요' : (m.text || '(사진)')).replace(/\s+/g, ' ').trim();
+    const tabs = `<div class="inbox-tabs"><button type="button" data-inbox="new" class="${inboxTab === 'new' ? 'on' : ''}">안 읽음 <b>${unreadM.length || ''}</b></button><button type="button" data-inbox="past" class="${inboxTab === 'past' ? 'on' : ''}">지난 호출</button>
+      ${inboxTab === 'new' && unreadM.length > 1 ? '<button type="button" class="ghost small round inbox-all" data-inbox="all">모두 확인</button>' : ''}</div>`;
+    $('threads-view').innerHTML = tabs + (list.length ? `<div class="inbox">${list.map(m => `<div class="ib-item">${face(m)}
+        <div class="ib-main" data-jump-chat="${m.id}">${head(m)}<div class="ib-line">${esc(line(m).slice(0, 140))}</div></div>
+        <div class="ib-act">${m.deleted ? '' : `<button type="button" class="ghost small round" data-ib-reply="${m.id}">답하기</button>`}${inboxTab === 'new' ? `<button type="button" class="ghost small round" data-ib-seen="${m.id}">확인</button>` : ''}</div></div>`).join('')}</div>`
+      : inboxTab === 'new'
+        ? `<div class="tl-empty inbox-done"><b style="color:var(--text)">모두 확인했어요</b><br>AI가 <b>@나</b>나 <b>@모두</b>로 부르면 여기 모여요.</div>`
+        : '<div class="tl-empty">지난 호출이 없어요.</div>');
   }
 }
+let inboxTab = 'new';
 $('threads-view').addEventListener('click', e => {
+  const ib = e.target.closest('[data-inbox]');
+  if (ib) {
+    if (ib.dataset.inbox === 'all') markCalls(unreadCalls().map(m => m.id)).then(() => { viewKey = ''; renderViews(); });
+    else { inboxTab = ib.dataset.inbox; viewKey = ''; renderViews(); }
+    return;
+  }
+  const rp = e.target.closest('[data-ib-reply]');
+  if (rp) { const id = rp.dataset.ibReply; markCalls([id]); const m = room.messages.find(x => x.id === id); openThread((m && m.parent) || id); return; }
+  const sn = e.target.closest('[data-ib-seen]');
+  if (sn) { markCalls([sn.dataset.ibSeen]); viewKey = ''; renderViews(); return; }
   const t = e.target.closest('[data-thread]');
   if (t) return openThread(t.dataset.thread);
   const j = e.target.closest('[data-jump-chat]');
@@ -103,7 +126,7 @@ function renderThread() {
   const seenMap = (ui.threadSeen = ui.threadSeen || {})[ROOM] = threadSeen();
   const live = replies.filter(r => !r.deleted).length;
   if (seenMap[threadId] !== live) { seenMap[threadId] = live; saveUi(); viewKey = ''; }
-  $('thread-log').innerHTML = msgHtml(parent, { inThread: true })
+  $('thread-log').innerHTML = `<div class="thread-origin">${msgHtml(parent, { inThread: true })}</div>`
     + `<div class="thread-divider">댓글 ${replies.filter(r => !r.deleted).length}개</div>`
     + replies.map(r => msgHtml(r, { inThread: true })).join('');
   const thinking = room.agents.filter(a => a.status === 'thinking').map(a => a.name);

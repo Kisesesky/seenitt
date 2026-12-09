@@ -220,14 +220,22 @@ function renderHome() {
   // 대표 결정 대기: 승인 요청 · 내 차례 문서 · 아직 확인 안 한 @나 호출. 처리하면 목록에서 빠진다.
   const dec = h.decisions || [];
   const TYPE = { approval: '승인 요청', doc: '문서 확인', call: '호출', delete: '삭제 요청' };
-  const decisionsW = w('대표 결정 대기', dec.length ? `<div class="w-list">${dec.slice(0, 8).map(d => {
+  const decItem = d => {
     const av = avatarOf(h.agents.find(a => a.id === d.author) || h.guests.find(g => g.id === d.author) || { id: d.author });
     const go = d.docNo ? `data-go-doc="${d.docNo}"` : `data-go-room="${d.room}" data-go-msg="${d.parent || d.id}"${d.parent ? ` data-go-sub="${d.id}"` : ''}${d.type === 'call' ? ` data-call-seen="${d.room}|${d.id}"` : ''}`;
     return `<button type="button" class="w-item" ${go}>${av}
       <span class="t"><b><span class="dec-tag" data-t="${d.type}">${TYPE[d.type]}</span>${esc(d.who)}${d.roomName ? ` <span class="muted" style="display:inline;font-weight:400">· ${esc(d.roomName)}</span>` : ` <span class="muted" style="display:inline;font-weight:400">· D${d.docNo}</span>`}</b><span>${esc(d.text)}</span></span>
       <span class="r">${esc(ago(d.at))}</span></button>`;
-  }).join('')}</div>` : '<div class="w-empty">결정할 일이 없어요. 승인 요청, 내 차례 문서, @나 호출이 여기 모여요.</div>',
-  { n: dec.length || '', warn: dec.some(d => d.type !== 'call'), act: '<button type="button" class="ghost small round" data-go-docs>문서함</button>' });
+  };
+  // 3-1: 맨 위에 "지금 확인할 것" 세 가지만 크게 (안 읽은 호출 · 결재 대기 · 대표 결정 대기)
+  const focusCol = (title, list, empty, extra = '') => `<section class="focus-col${list.length ? ' has' : ''}">
+    <div class="f-head"><h3>${title}</h3>${extra}</div><div class="f-n">${list.length}</div>
+    ${list.length ? `<div class="w-list">${list.slice(0, 4).map(decItem).join('')}</div>${list.length > 4 ? `<div class="f-more muted">외 ${list.length - 4}건</div>` : ''}` : `<div class="w-empty">${empty}</div>`}</section>`;
+  const focusW = `<div class="focus">
+    ${focusCol('안 읽은 호출', dec.filter(d => d.type === 'call'), 'AI가 나를 부른 글을 다 확인했어요')}
+    ${focusCol('결재 대기', dec.filter(d => d.type === 'doc' || d.type === 'delete'), '내 차례 문서가 없어요', '<button type="button" class="ghost small round" data-go-docs>문서함</button>')}
+    ${focusCol('대표 결정 대기', dec.filter(d => d.type === 'approval'), '승인할 요청이 없어요')}
+  </div>`;
   const todosW = w('할 일 · 예약', (h.todos.length ? `<div class="w-list">${h.todos.slice(0, 6).map(t => `
     <button type="button" class="w-item" data-go-room="${t.room}"><span class="room-ico">${esc(initials(t.roomName))}</span>
       <span class="t"><b>${esc(t.text)}</b><span>${esc(t.roomName)}${t.assignee ? ' · ' + esc(t.assignee) : ''}</span></span><span class="r">${esc(ago(t.at))}</span></button>`).join('')}</div>`
@@ -269,7 +277,7 @@ function renderHome() {
     + `<div class="w-sub">오늘 사용량 (토큰)</div>${usage}`,
     { wide: true, act: `<button type="button" class="ghost small round" id="brief-btn" ${briefingBusy || !h.summarizer ? 'disabled' : ''}>${briefingBusy ? '정리하는 중…' : b && isToday ? '다시 만들기' : '브리핑 만들기'}</button>` });
 
-  $('widgets').innerHTML = decisionsW + roomsW + todosW + mentionsW + statusW + workW + briefW;
+  $('widgets').innerHTML = focusW + `<div class="w-rest">${roomsW + todosW + mentionsW + workW + statusW + briefW}</div>`;
 }
 $('widgets').addEventListener('click', async e => {
   if (e.target.closest('#brief-btn')) {
