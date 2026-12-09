@@ -1,5 +1,6 @@
 /* SeenIt 화면 스타일 (index.html에서 분리) */
 :root {
+  --st-todo: #9a9a9a; --st-doing: #5b8def; --st-review: #e0a020; --st-done: #2f9e5b; --st-hold: #c45555;
   /* 색: 회색 톤 + 포인트 주황 하나 (디자인개선 1-3) */
   --bg: #ffffff;
   --panel: #f5f5f3;     /* 사이드바·헤더 */
@@ -629,7 +630,7 @@ body.docs .friends-side, body.docs .thread-side, body.docs .notes-side { display
 .col-head .n { color: var(--muted); font-weight: 600; }
 .col-head i { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--muted); }
 .col[data-st="진행 중"] .col-head i { background: var(--accent); }
-.col[data-st="검토 중"] .col-head i { background: #d9a23a; }
+.col[data-st="검토 중"] .col-head i { background: var(--st-review); }
 .col[data-st="완료"] .col-head i { background: var(--ok); }
 .col-list { display: grid; gap: var(--sp-2); }
 .dcard { border: 0; display: grid; gap: 6px; text-align: left; background: var(--bg); color: inherit; border-radius: var(--r-md); padding: 11px var(--sp-3); cursor: pointer; width: 100%; background: var(--soft); }
@@ -727,7 +728,7 @@ body.docs .friends-side, body.docs .thread-side, body.docs .notes-side { display
 .dpage .pbody h2 { border: 0; font-size: var(--fs-lg); font-weight: 700; color: var(--text); margin: 28px 0 10px; padding-bottom: 6px; }
 .dpage .pbody h3 { font-size: var(--fs-md); font-weight: 700; color: var(--accent-text); margin: 20px 0 6px; }
 .dpage .pbody > :first-child { margin-top: 0; }
-.dpage .pbody strong { font-weight: 700; color: var(--text); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.dpage .pbody strong { font-weight: 700; color: var(--text); }
 .dpage .pbody mark { background: #fff1b8; color: #3a2f00; border-radius: var(--r-sm); padding: 0 2px; }
 .dpage .pbody u { text-decoration-color: #e0464e; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .dpage .pbody blockquote { margin: 10px 0 14px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 var(--r-sm) var(--r-sm) 0; color: var(--text); }
@@ -1170,15 +1171,13 @@ select, #form, #thread-form, .note-form input, .note-form select, #modal-box inp
 .theme-prev .bub { position: absolute; left: 34%; top: 12px; width: 44%; height: 10px; border-radius: var(--r-full); opacity: .9; }
 .theme-prev .bub.two { top: 28px; width: 30%; }
 .theme-prev .dot { position: absolute; right: 8px; bottom: 8px; width: 12px; height: 12px; border-radius: var(--r-full); }
-/* 1.5-5 스크롤바: 평소엔 숨기고, 마우스를 올리면 얇게 */
-* { scrollbar-width: none; }
-*::-webkit-scrollbar { width: 0; height: 0; }
-@media (hover: hover) {
-  *:hover { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-  *:hover::-webkit-scrollbar { width: 6px; height: 6px; }
-  *::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--r-full); }
-  *::-webkit-scrollbar-track { background: transparent; }
-}
+/* 스크롤바: 대화창·댓글창은 늘 숨김, 나머지는 얇게 고정 (마우스를 올려도 폭이 안 바뀜) */
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--r-full); }
+*::-webkit-scrollbar-track { background: transparent; }
+#log, #thread-log, #thread-origin, #rail-rooms, .view-tabs { scrollbar-width: none; }
+#log::-webkit-scrollbar, #thread-log::-webkit-scrollbar, #thread-origin::-webkit-scrollbar, #rail-rooms::-webkit-scrollbar, .view-tabs::-webkit-scrollbar { width: 0; height: 0; }
 /* 1.5-6 방 노트 탭: 기억·할 일만 늘 보이고, 작업·예약·저장은 내용이 있을 때만, 검색은 돋보기 */
 #notes-tabs button.opt-tab:not(.on):has(> span:empty) { display: none; }
 #notes-tabs .search-tab { margin-left: auto; line-height: 0; }
@@ -1355,13 +1354,11 @@ header .view-tabs span { margin-left: 2px; }
 .drow, .drow.head { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
 .st[data-st] { background: none !important; padding: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text) !important; }
 .st[data-st]::before { content: ''; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--muted); flex: none; }
-.st[data-st="진행 중"]::before { background: #5b8def; }
-.st[data-st="검토 중"]::before { background: #e0a020; }
-.st[data-st="완료"]::before { background: #2f9e5b; }
-.st[data-st="보류"]::before { background: #c45555; }
-.board { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); overflow-x: visible; }
+.st[data-st="진행 중"]::before { background: var(--st-doing); }
+.st[data-st="검토 중"]::before { background: var(--st-review); }
+.st[data-st="완료"]::before { background: var(--st-done); }
+.st[data-st="보류"]::before { background: var(--st-hold); }
 .dpage { max-width: 720px; }
-@media (max-width: 1100px) { .board { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); scroll-snap-type: none; } }
 :root[data-scheme] .st[data-st] { background: none !important; }
 
 /* 3-5 모아 보기: 여백 넓은 사진·링크 격자 */
@@ -1374,10 +1371,10 @@ body.view-mentions #threads-view .gallery { grid-template-columns: repeat(auto-f
 .link-grid .link-item > a { font-weight: 400; font-size: var(--fs-xs); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; word-break: normal; }
 .lk-host { font-size: var(--fs-md); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .col-sec h4 { margin: var(--sp-5) 0 var(--sp-3); }
-.col[data-st="진행 중"] .col-head i { background: #5b8def; }
-.col[data-st="검토 중"] .col-head i { background: #e0a020; }
-.col[data-st="완료"] .col-head i { background: #2f9e5b; }
-.col[data-st="보류"] .col-head i { background: #c45555; }
+.col[data-st="진행 중"] .col-head i { background: var(--st-doing); }
+.col[data-st="검토 중"] .col-head i { background: var(--st-review); }
+.col[data-st="완료"] .col-head i { background: var(--st-done); }
+.col[data-st="보류"] .col-head i { background: var(--st-hold); }
 
 /* ── P0 화면 깨짐 (12/9 D20·과장 검토) ── */
 /* 1) 헤더만 가둔다. main은 overflow를 두지 않음 (@ 팝업·툴팁이 잘리지 않게) */
@@ -1413,3 +1410,36 @@ header .faces { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 }
 header .faces { flex: none; }
 #thread-origin:not(.folded) { max-height: 45dvh; overflow-y: auto; }
+
+/* ── P1 화면 안정화 ── */
+/* 1) 띠 줄: 칩은 맨 끝 칸 (버튼을 안 가림) */
+.banners { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.banners > :not(.banner-chip) { grid-column: 1; min-width: 0; }
+.banner-chip, .banners:not(.folded) .banner-chip { position: static; transform: none; grid-column: 2; grid-row: 1; margin: 0 var(--sp-3) 0 var(--sp-1); }
+.banners:not(.folded) .banner-chip { align-self: start; margin-top: 6px; }
+.banners .offline-bar { padding-right: var(--sp-3); }
+/* 3) 중간 폭 아이콘 줄: 44 + 20 = 64px */
+#rail-rooms { padding: 0 10px; }
+/* 4) 홈 */
+.w-item { margin: 0; width: 100%; }
+.w-item:hover, .focus-col .w-item:hover { background: var(--panel); }
+.w-rest .briefing, .w-rest .bar { background: var(--soft); }
+.bar-row { grid-template-columns: minmax(88px, auto) 1fr auto; }
+.f-n { font-size: var(--fs-xl); margin: var(--sp-1) 0 var(--sp-2); }
+@media (max-width: 900px) { .f-n { font-size: var(--fs-xl); } }
+.focus-col:not(.has) { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); align-self: start; }
+.focus-col:not(.has) .f-head { min-height: 0; flex: 0 1 auto; }
+.focus-col:not(.has) .f-head .ghost { display: none; }
+.focus-col:not(.has) .f-n { font-size: var(--fs-sm); margin: 0; color: var(--muted); font-weight: 700; }
+.focus-col:not(.has) .w-empty { padding: 0; font-size: var(--fs-xs); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.focus { align-items: start; }
+/* 5) 보드: 넓으면 5열 + 가로 스크롤, 900px 이하는 카드 목록 */
+.board { grid-template-columns: repeat(5, minmax(220px, 1fr)); overflow-x: auto; }
+@media (max-width: 900px) {
+  .board { grid-template-columns: 1fr; overflow-x: visible; scroll-snap-type: none; }
+  .col { min-height: 0; }
+}
+/* 6) 표 제목 말줄임, D번호·확인 점은 그대로 */
+.drow .dt { gap: 6px; }
+.drow .dt svg, .drow .dt small, .drow .dt .del-tag { flex: none; }
+.dt-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -67,7 +67,7 @@ function renderDocs() {
   if (docsView === 'table') {
     $('dtable').innerHTML = `<div class="drow head"><span>제목</span><span>상태</span><span>결재</span><span>작성</span><span>담당</span><span>종류</span><span>수정</span></div>`
       + shown.map(x => `<button type="button" class="drow ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
-        <span class="dt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg>${esc(x.title)} <small>D${x.no}</small>${x.deleteRequest ? '<span class="st del-tag">삭제 요청</span>' : ''}</span>
+        <span class="dt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg><span class="dt-title">${esc(x.title)}</span> <small>D${x.no}</small>${x.deleteRequest ? '<span class="st del-tag">삭제 요청</span>' : ''}</span>
         <span>${stPill(x.status)}</span><span class="dm">${esc(stageText(x))}</span>
         <span class="dm">${esc(x.authorName)}</span><span class="dm">${esc(x.assigneeName || '')}</span>
         <span class="dm">${esc(x.kind)}</span><span class="dm">${esc(ago(x.updatedAt))}</span></button>`).join('')
