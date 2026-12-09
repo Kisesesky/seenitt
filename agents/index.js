@@ -33,14 +33,23 @@ async function checkAll(force = false) {
   return cached;
 }
 
-// "@클로드 @GPT" 처럼 부른 AI 찾기. "@모두"는 방의 모든 AI.
-function mentioned(text, roomAgents) {
-  const lower = text.toLowerCase();
-  if (/@(모두|all|everyone)/i.test(text)) return [...roomAgents];
+// @뒤 글자가 이 이름을 부른 건지: 이름 그대로이거나, 뒤에 '님·이·가·한테' 같은 말만 붙은 경우.
+// "@큐브"는 큐가 아니고, "@과장테스트"는 과장이 아니다.
+const TAIL = /^(님|들|이|가|은|는|을|를|에게|한테|께|께서|도|랑|이랑|와|과|의|아|야|에|로|으로|만|까지|부터|처럼|서)*$/;
+function nameHit(token, name) {
+  const t = String(token || '').toLowerCase(), n = String(name || '').toLowerCase();
+  return !!n && t.startsWith(n) && TAIL.test(t.slice(n.length).replace(/[^\w가-힣]+$/, ''));
+}
+const mentionTokens = text => [...String(text || '').matchAll(/(^|[^\w@])@([^\s@]+)/g)].map(m => m[2]);
+
+// "@클로드 @GPT" 처럼 부른 AI 찾기. "@모두"는 방의 모든 AI (allowAll이 false면 무시).
+function mentioned(text, roomAgents, { allowAll = true } = {}) {
+  const toks = mentionTokens(text);
+  if (allowAll && toks.some(t => nameHit(t, '모두') || nameHit(t, 'all') || nameHit(t, 'everyone'))) return [...roomAgents];
   return roomAgents.filter(id => {
     const a = get(id);
-    return a && [a.name, ...(a.aliases || [])].some(n => lower.includes('@' + n.toLowerCase()));
+    return a && [a.name, ...(a.aliases || [])].some(n => toks.some(t => nameHit(t, n)));
   });
 }
 
-module.exports = { list, get, checkAll, mentioned };
+module.exports = { list, get, checkAll, mentioned, nameHit, mentionTokens };

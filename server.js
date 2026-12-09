@@ -160,6 +160,7 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
   });
   notes.extractFromReply(roomId, guestId, text);
   if (MENTION_ME.test(text)) noteMention(roomId, guestId, text);
+  if (made.length) wakeFromAi(roomId, guestId, text, made[made.length - 1].parent);
   const cur = store.getRoom(roomId);
   const no = m => cur.messages.indexOf(m) + 1;
   const last = made[made.length - 1];
@@ -305,6 +306,10 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
         }
       });
       notes.extractFromReply(roomId, agentId, text || ''); // 답 속 [할 일]/[기억] 줄 저장
+      if (!opts.fromAi) {
+        const mine = (store.getRoom(roomId) || { messages: [] }).messages.filter(m => m.author === agentId).pop();
+        wakeFromAi(roomId, agentId, text || '', mine && mine.parent);
+      }
       // 토론 중에는 차례마다 알리지 않고, 끝날 때 한 번만 알린다.
       if (MENTION_ME.test(text || '')) noteMention(roomId, agentId, text);
       else if (!debates[roomId]) notify.send(store.listRooms().length > 1 ? `${agent.name} · ${room.name}` : agent.name, text || '(빈 답변)');
@@ -401,15 +406,30 @@ function postAsMe(roomId, text, parentId, attachments = []) {
 }
 
 // 부른 내 맥 AI: 이름(@클로드) + 묶음(@과장·@대리·@GPT팀 등, 직급 창에서 정한 직급·팀). 한 AI는 한 번만.
-function calledAgents(text, room) {
-  const ids = new Set(agents.mentioned(text, room.agents));
-  const toks = [...String(text || '').matchAll(/(^|\s)@([^\s@]+)/g)].map(m => m[2]);
+function calledAgents(text, room, opts = {}) {
+  const ids = new Set(agents.mentioned(text, room.agents, opts));
+  const toks = agents.mentionTokens(text);
   for (const id of room.agents) {
     const rank = docs.RANKS[docs.roleOf(id)];
     const team = docs.teamOf(id);
-    if (toks.some(t => t.startsWith(rank) || (team && t.startsWith(team)))) ids.add(id);
+    if (toks.some(t => agents.nameHit(t, rank) || (team && agents.nameHit(t, team)))) ids.add(id);
   }
   return [...ids];
+}
+
+// AI 글(맥 AI·초대 AI)에 @GPT·@과장처럼 부른 맥 AI가 있으면 깨운다.
+// 끝없는 주고받기를 막으려고: AI가 깨운 AI의 답은 다른 AI를 깨우지 않고(한 단계만), 같은 AI는 5분에 한 번만, @모두는 무시.
+const aiWakeAt = {};
+function wakeFromAi(roomId, authorId, text, parentId) {
+  const room = store.getRoom(roomId);
+  if (!room || debates[roomId] || room.mode === 'lead') return;
+  for (const id of calledAgents(text, room, { allowAll: false })) {
+    if (id === authorId) continue;
+    const k = `${roomId}:${id}`;
+    if (Date.now() - (aiWakeAt[k] || 0) < 5 * 60000) continue;
+    aiWakeAt[k] = Date.now();
+    askAgent(roomId, id, '', { parent: parentId || undefined, fromAi: true });
+  }
 }
 
 function systemNote(roomId, text) {
@@ -469,14 +489,18 @@ function sendJson(res, code, body) {
   res.end(JSON.stringify(body));
 }
 
+// 요청 본문(JSON). 사진을 올리는 주소만 크게(12MB, 사진 8MB + base64 여유) 받고, 나머지는 1MB.
 function readBody(req) {
+  const limit = /\/(upload|photo)$/.test((req.url || '').split('?')[0]) ? 12e6 : 1e6;
   return new Promise((resolve, reject) => {
-    let data = '';
+    let data = '', tooBig = false;
     req.on('data', c => {
+      if (tooBig) return;
       data += c;
-      if (data.length > 1e6) req.destroy();
+      if (data.length > limit) { tooBig = true; data = ''; }
     });
     req.on('end', () => {
+      if (tooBig) { const e = new Error(limit > 1e6 ? '사진이 너무 커요 (8MB까지)' : '보낸 내용이 너무 길어요'); e.status = 413; return reject(e); }
       try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); }
     });
     req.on('error', reject);
@@ -737,6 +761,13 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('이 기기에서는 접속할 수 없어요.');
   }
+  // 다른 사이트가 브라우저를 통해 이 서버의 상태를 바꾸지 못하게: GET이 아닌 요청은 Origin이 이 주소일 때만 받는다.
+  // (Origin 없이 오는 요청 — 터미널·프로그램 — 은 그대로 받는다)
+  if (req.method !== 'GET' && req.headers.origin) {
+    let same = false;
+    try { same = new URL(req.headers.origin).host === req.headers.host; } catch (_) {}
+    if (!same) return sendJson(res, 403, { error: '다른 사이트에서 온 요청은 받지 않아요' });
+  }
   const OPEN_PATHS = ['/login', '/api/login', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
   if (gate !== 'ok' && !OPEN_PATHS.includes(url.pathname)) {
     if (url.pathname.startsWith('/api/')) return sendJson(res, 401, { error: '로그인이 필요해요', login: true });
@@ -890,8 +921,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(405);
     res.end();
   } catch (err) {
-    console.error(err);
-    sendJson(res, 500, { error: err.message });
+    if (!err.status) console.error(err);
+    sendJson(res, err.status || 500, { error: err.message });
   }
 });
 

@@ -193,7 +193,7 @@ function renderHome() {
   const key = JSON.stringify([h, ui.seenCount, ui.mentionSeen, briefingBusy, Math.floor(Date.now() / 60000)]);
   if (key === homeKey) return;
   homeKey = key;
-  const initials = name => [...name.replace(/\\s+/g, '')].slice(0, 2).join('');
+  const initials = name => [...name.replace(/\s+/g, '')].slice(0, 2).join('');
   const w = (title, body, { n = '', act = '', wide = false, warn = false } = {}) =>
     `<section class="widget${wide ? ' wide' : ''}"><div class="w-head"><h3>${title}</h3>${n !== '' ? `<span class="n${warn ? ' warn' : ''}">${n}</span>` : ''}${act ? `<span class="act">${act}</span>` : ''}</div>${body}</section>`;
 

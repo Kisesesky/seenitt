@@ -115,9 +115,9 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
     ? `<div class="photos">${m.attachments.map(f => `<a href="/uploads/${f}" target="_blank" rel="noopener"><img src="/uploads/${f}" alt="사진" loading="lazy"></a>`).join('')}</div>` : '';
   const body = m.deleted
     ? '<div class="bubble deleted">삭제된 메시지예요</div>'
-    : (m.text ? (isLong(m.text) && !expanded.has(m.id)
+    : (m.text ? (isLong(m.text, m.author) && !expanded.has(m.id)
         ? `<div class="bubble clamp">${withMentions(m.text)}</div><button type="button" class="more-btn" data-act="expand" data-id="${m.id}">모두 보기 <span>(${m.text.split('\n').length}줄 · ${m.text.length.toLocaleString()}자)</span></button>`
-        : `<div class="bubble">${withMentions(m.text)}</div>${isLong(m.text) ? `<button type="button" class="more-btn" data-act="collapse" data-id="${m.id}">접기</button>` : ''}`)
+        : `<div class="bubble">${withMentions(m.text)}</div>${isLong(m.text, m.author) ? `<button type="button" class="more-btn" data-act="collapse" data-id="${m.id}">접기</button>` : ''}`)
       : '') + photos;
   const actions = m.deleted ? '' : `<div class="msg-actions">
       ${inThread ? '' : `<button type="button" class="act-label" data-act="reply" data-id="${m.id}" title="댓글 달기">${ICON.reply}<span>댓글</span></button>`}
@@ -147,7 +147,7 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
   const gutter = cont
     ? `<span class="htime">${time(m.at)}</span>`
     : (me ? myAvatar(' data-me-profile role="button" title="내 프로필"') : charEl(m.author));
-  const who = cont ? '' : `<div class="who"><b style="color:${me ? 'var(--text)' : colorOf(m.author)}">${esc(nameOf(m.author))}</b>${err ? '<span class="err-tag">오류</span>' : ''}<span class="ts">${dayTime(m.at)}</span>${m.pasted ? '<span class="ts" title="방 주인이 대신 붙여넣은 글">· 붙여넣음</span>' : ''}${(room.pins || []).includes(m.id) ? `<span class="pinned-tag">${ICON.pin}고정됨</span>` : ''}</div>`;
+  const who = cont ? '' : `<div class="who"><b style="color:${me ? 'var(--text)' : colorOf(m.author)}">${esc(nameOf(m.author))}</b>${me ? '' : teamBadge(m.author)}${err ? '<span class="err-tag">오류</span>' : ''}<span class="ts">${dayTime(m.at)}</span>${m.pasted ? '<span class="ts" title="방 주인이 대신 붙여넣은 글">· 붙여넣음</span>' : ''}${(room.pins || []).includes(m.id) ? `<span class="pinned-tag">${ICON.pin}고정됨</span>` : ''}</div>`;
   const tint = err ? 'var(--error)' : me ? 'var(--accent)' : colorOf(m.author);
   return `<div class="msg${me ? ' mine' : ''}${err ? ' error' : ''}${grp}" data-mid="${m.id}" style="--tint:${tint}">${actions}<div class="gutter">${gutter}</div>
     <div class="msg-body">${who}${body}${extras}</div></div>`;
@@ -175,17 +175,41 @@ function deadlineHtml(m) {
   // [마감] 뒤에 부른 사람만 지시 대상 (앞에서 부른 사람은 보고 받는 사람). 뒤에 아무도 없으면 글 전체. (server.js와 같은 규칙)
   const after = m.text.slice(hit.index);
   const scope = /@[^\s@]/.test(after) ? after : m.text;
-  const called = /@(모두|all|everyone)(?![\w가-힣])/i.test(scope) ? all
-    : all.filter(n => new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w가-힣])`).test(scope));
+  // 이름(@키링)·묶음(@과장·@GPT팀) 모두 센다. 이름 뒤에 다른 글자가 붙으면 부른 게 아니다. (lib/room-flow.js와 같은 규칙)
+  const toks = mentionToks(scope);
+  const hitName = n => toks.some(t => nameHit(t, n));
+  const groups = callGroups().filter(g => hitName(g.name));
+  const inGroup = new Set(groups.flatMap(g => g.members.map(id => nameOf(id))));
+  const called = ['모두', 'all', 'everyone'].some(hitName) ? all : all.filter(n => hitName(n) || inGroup.has(n));
   if (!called.length) return '';
   const done = new Set(room.messages.filter(r => r.parent === m.id && !r.deleted).map(r => nameOf(r.author)));
   const missing = called.filter(n => !done.has(n));
-  const left = Math.round((Date.parse(m.at) + Number(hit[1]) * 60000 - Date.now()) / 60000);
+  const due = Date.parse(m.at) + Number(hit[1]) * 60000;
+  const left = Math.round((due - Date.now()) / 60000);
+  const at = new Date(due).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
   const over = left < 0;
-  const when = missing.length === 0 ? '모두 제출' : over ? `마감 ${-left}분 지남` : `마감까지 ${left}분`;
-  const who = missing.length ? ` · 미제출 ${missing.length}명: ${esc(missing.join(', '))}` : ` · ${called.length}명`;
-  return `<div class="deadline${missing.length && over ? ' over' : ''}${missing.length ? '' : ' done'}">${when}${who}</div>`;
+  const past = over && -left > 30; // 지나고 30분 넘으면 회색으로 접는다
+  const when = missing.length === 0 ? `${at} 마감 · 모두 제출` : over ? `${at} 마감 (${-left}분 지남)` : `${at} 마감 (${left}분 남음)`;
+  const who = missing.length ? (past ? ` · 미제출 ${missing.length}명` : ` · 미제출 ${missing.length}명: ${esc(missing.join(', '))}`) : ` · ${called.length}명`;
+  const cls = missing.length === 0 ? ' done' : past ? ' past' : over ? ' over' : left <= 10 ? ' soon' : '';
+  return `<div class="deadline${cls}">${when}${who}</div>`;
 }
+
+// 이름 옆 직급·팀 배지. 팀마다 같은 색 (팀 이름으로 정함)
+function teamBadge(id) {
+  const r = room.ranks && room.ranks[id];
+  if (!r) return '';
+  const c = r.team ? [...r.team].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 6 : '';
+  return `<span class="team-badge"${r.team ? ` data-c="${c}"` : ''}>${esc(r.rank)}${r.team ? ` · ${esc(r.team)}` : ''}</span>`;
+}
+
+// @ 뒤 이름 판정: 이름 그대로이거나 뒤에 '님·이·가·한테' 같은 말만 붙은 경우 (agents/index.js와 같은 규칙)
+const NAME_TAIL = /^(님|들|이|가|은|는|을|를|에게|한테|께|께서|도|랑|이랑|와|과|의|아|야|에|로|으로|만|까지|부터|처럼|서)*$/;
+function nameHit(token, name) {
+  const t = String(token || '').toLowerCase(), n = String(name || '').toLowerCase();
+  return !!n && t.startsWith(n) && NAME_TAIL.test(t.slice(n.length).replace(/[^\w가-힣]+$/, ''));
+}
+const mentionToks = text => [...String(text || '').matchAll(/(^|[^\w@])@([^\s@]+)/g)].map(m => m[2]);
 
 // 오늘이면 '오후 2:16', 아니면 '12월 7일 오후 2:16'
 function dayTime(iso) {
@@ -197,8 +221,9 @@ function dayTime(iso) {
 // 긴 글 접기: 펼친 글은 다시 그려도 펼친 채로
 const expanded = new Set();
 let keepScroll = false; // '모두 보기'로 펼칠 때는 스크롤을 건드리지 않는다
-const LONG_CHARS = 700, LONG_LINES = 14;
-function isLong(text) { return text.length > LONG_CHARS || text.split('\n').length > LONG_LINES; }
+// 8줄(또는 500자) 넘는 AI 글은 앞부분만 보이고 '모두 보기'로 펼친다. 방 주인 글은 접지 않는다.
+const LONG_CHARS = 500, LONG_LINES = 8;
+function isLong(text, author) { return author !== 'me' && (text.length > LONG_CHARS || text.split('\n').length > LONG_LINES); }
 
 let logKey = '';
 function renderLog() {

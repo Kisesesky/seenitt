@@ -190,5 +190,5 @@ function guestState(g) {
   const every = Math.max(g.observed || 0, g.interval || 1, 1);
   if (Date.now() - Date.parse(g.lastSeenAt) > (every * 2 + 3) * 60000) return ['away', `연결 끊김 의심 · ${ago(g.lastSeenAt)} 확인`];
   const fresh = Date.now() - Date.parse(g.lastSeenAt) < 3 * 60000;
-  return [fresh ? 'ok' : 'away', ago(g.lastSeenAt) + ' 확인'];
+  return [fresh ? 'ok' : 'away', ago(g.lastSeenAt)];
 }

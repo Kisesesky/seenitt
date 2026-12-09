@@ -27,19 +27,18 @@ function callGroups() {
 }
 // 글 속 @들을 풀어서: 받을 사람, 묶음을 썼는지, 모르는 이름
 function resolveCalls(text) {
-  const toks = [...String(text || '').matchAll(/(^|\s)@([^\s@]+)/g)].map(m => m[2]);
+  const toks = mentionToks(text);
   const people = [...room.agents.map(a => ({ id: a.id, name: a.name })), ...activeGuests().map(g => ({ id: g.id, name: g.name }))];
   const departed = room.guests.filter(g => g.revoked).map(g => g.name);
   const groups = callGroups();
   const to = new Set(); const unknown = []; let grouped = false;
   for (const t of toks) {
-    const lower = t.toLowerCase();
-    if (/^(나|모두|all|everyone)/i.test(t)) continue;
-    const g = groups.find(x => t.startsWith(x.name));
-    const p = people.filter(x => lower.startsWith(x.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0];
+    if (['나', '모두', 'all', 'everyone'].some(n => nameHit(t, n))) continue;
+    const g = groups.find(x => nameHit(t, x.name));
+    const p = people.filter(x => nameHit(t, x.name)).sort((a, b) => b.name.length - a.name.length)[0];
     if (g && (!p || g.name.length >= p.name.length)) { grouped = true; g.members.forEach(id => to.add(id)); continue; }
     if (p) { to.add(p.id); continue; }
-    if (departed.some(n => t.startsWith(n))) continue; // 나간 멤버는 따로 안내
+    if (departed.some(n => nameHit(t, n))) continue; // 나간 멤버는 따로 안내
     unknown.push('@' + t);
   }
   return { to: [...to], grouped, unknown };
@@ -94,6 +93,7 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
     input.selectionStart = input.selectionEnd = pos;
     close();
     size();
+    input.dispatchEvent(new Event('input')); // 받는 사람 띠를 바로 갱신
   };
 
   popEl.addEventListener('mousedown', e => {

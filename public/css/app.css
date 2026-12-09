@@ -887,7 +887,20 @@ body.docs .friends-side, body.docs .thread-side, body.docs .notes-side { display
 .msg .bubble { background: none; padding: 0; border-radius: 0; width: auto; color: var(--text); line-height: 1.6; }
 .msg.error .bubble { border: 0; color: var(--error); }
 .bubble.deleted { border: 0; padding: 0; }
-.bubble.clamp { max-height: calc(var(--fs, 15px) * 1.6 * 10); overflow: hidden; }
+.bubble.clamp { max-height: calc(var(--fs, 15px) * 1.6 * 8); overflow: hidden; }
+/* 표·보드 전환: display:grid가 hidden을 덮지 않게 */
+.board[hidden], .dtable[hidden] { display: none; }
+/* 이름 옆 직급·팀 배지 (팀마다 옅은 색, 팀 없으면 회색) */
+.team-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; margin-left: 6px; line-height: 18px; background: var(--soft); color: var(--muted); }
+.team-badge[data-c="0"] { background: #e3edfb; color: #2457a6; }
+.team-badge[data-c="1"] { background: #e2f3e8; color: #1f7a45; }
+.team-badge[data-c="2"] { background: #fbf0d9; color: #8a5d0d; }
+.team-badge[data-c="3"] { background: #f3e6f7; color: #7a3a91; }
+.team-badge[data-c="4"] { background: #fde8e4; color: #a33d2a; }
+.team-badge[data-c="5"] { background: #e0f4f4; color: #1d6f73; }
+/* 마감 띠: 10분 이내 주황, 지난 건 회색으로 접기 */
+.deadline.soon { color: #b5630d; border-color: #f0b46b; }
+.deadline.past { color: var(--muted); border-color: var(--line); background: none; font-weight: 400; }
 .more-btn {
   display: inline-flex; gap: 4px; align-items: center; margin-top: 4px; border: 1px solid var(--line); background: var(--bg);
   color: var(--accent); font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 3px 12px;
