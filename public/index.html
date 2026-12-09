@@ -659,7 +659,9 @@
   .doc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
   .doc-acts button { padding: 6px 14px; font-size: 13.5px; border-radius: 999px; }
   .role-row { display: grid; grid-template-columns: auto 1fr 110px; gap: 10px; align-items: center; font-size: 14px; }
-  .role-row .char, .role-row .app-icon { width: 28px; height: 28px; }
+  .role-row .app-icon, .role-ini { width: 28px; height: 28px; border-radius: 8px; }
+  .role-ini { display: grid; place-items: center; border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
+  .role-group { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 6px; }
   /* 내 프로필 */
   .me-row { display: flex; align-items: center; gap: 12px; }
   .me-row .char, .me-big .char { width: 44px; height: 44px; }
@@ -3667,6 +3669,7 @@
     if (res.error) return toast(res.error, true);
     toast('직급을 바꿨어요');
     docsKey = ''; refresh();
+    openRoles();
   });
   $('docs-new').addEventListener('click', async () => {
     if (!docsData) { const r = await fetch('/api/docs'); docsData = await r.json(); }
@@ -3685,14 +3688,29 @@
     </div>`, { wide: true });
     $('df-title').focus();
   });
-  $('docs-roles').addEventListener('click', async () => {
+  // 직급 목록: 높은 직급부터, 같은 직급이면 내 맥 AI 먼저. 아바타는 앱 아이콘으로 통일.
+  function roleIcon(m) {
+    const n = (m.name || '').toLowerCase();
+    const hit = APPS.find(a => a.name === m.name || a.aliases.includes(n));
+    const key = m.app || nativeIcon(m.id) || (hit && hit.key);
+    if (key) return `<img class="app-icon" src="/apps/${key}.png" alt="">`;
+    return `<span class="role-ini">${esc((m.name || '?').slice(0, 1))}</span>`;
+  }
+  async function openRoles() {
     const r = await fetch('/api/roles'); const data = await r.json();
+    const list = data.members.slice().sort((a, b) => b.rank - a.rank || (b.native - a.native) || a.name.localeCompare(b.name, 'ko'));
+    let html = '', last = 0;
+    for (const m of list) {
+      if (m.rank !== last) { html += `<div class="role-group">${RANK_NAMES[m.rank]}</div>`; last = m.rank; }
+      html += `<div class="role-row">${roleIcon(m)}<span>${esc(m.name)}${m.native ? ' <span class="muted" style="font-size:12px">· 내 맥</span>' : ''}</span>
+        <select data-role-id="${m.id}">${[4, 3, 2, 1].map(k => `<option value="${k}" ${k === m.rank ? 'selected' : ''}>${RANK_NAMES[k]}</option>`).join('')}</select></div>`;
+    }
     openModal(`<h4>직급</h4>
       <p class="muted" style="font-size:13px">문서는 쓴 AI보다 높은 직급 순서로 검토가 올라가고, 마지막은 대표(나)가 확인해요. 같은 직급이 없으면 건너뛰어요.</p>
-      <div style="display:grid;gap:10px">${data.members.map(m => `<div class="role-row">${avatarOf(m)}<span>${esc(m.name)}${m.native ? '' : ` <span class="muted" style="font-size:12px">· ${esc(m.roomName || '')}</span>`}</span>
-        <select data-role-id="${m.id}">${[1, 2, 3, 4].map(k => `<option value="${k}" ${k === m.rank ? 'selected' : ''}>${RANK_NAMES[k]}</option>`).join('')}</select></div>`).join('')}</div>
+      <div style="display:grid;gap:8px">${html}</div>
       <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`);
-  });
+  }
+  $('docs-roles').addEventListener('click', openRoles);
 
   $('rooms').addEventListener('click', e => {
     const more = e.target.closest('[data-room-more]');
