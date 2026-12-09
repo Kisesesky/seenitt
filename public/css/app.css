@@ -1,6 +1,6 @@
 /* SeenIt 화면 스타일 (index.html에서 분리) */
 :root {
-  --st-todo: #9a9a9a; --st-doing: #5b8def; --st-review: #e0a020; --st-done: #2f9e5b; --st-hold: #c45555;
+  --st-todo: #9a9a9a; --st-doing: #5b8def; --st-review: #e0a020; --st-done: #2f9e5b; --st-hold: #c45555; --st-rejected: #a8a8a8;
   /* 색: 회색 톤 + 포인트 주황 하나 (디자인개선 1-3) */
   --bg: #ffffff;
   --panel: #f5f5f3;     /* 사이드바·헤더 */
@@ -602,7 +602,7 @@ body.home .friends-side, body.home .thread-side, body.home .notes-side { display
 .pill { display: inline-block; min-width: 20px; padding: 1px var(--sp-2); border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 700; text-align: center; }
 .pill.gray { background: var(--soft); color: var(--muted); }
 .pill.bad { background: var(--error); }
-.room-ico { width: 30px; height: 30px; border-radius: var(--r-md); background: var(--bg); display: grid; place-items: center; font-size: var(--fs-sm); font-weight: 700; color: var(--text); }
+.room-ico { width: 30px; height: 30px; border-radius: var(--r-md); background: var(--soft); display: grid; place-items: center; font-size: var(--fs-sm); font-weight: 700; color: var(--text); }
 .w-empty { color: var(--muted); font-size: var(--fs-sm); padding: var(--sp-2) 0 var(--sp-1); }
 .w-sub { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); margin: 10px 0 2px; }
 .dot { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--ok); display: inline-block; }
@@ -1479,3 +1479,16 @@ header .faces { flex: none; }
 .org-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sm); }
 .org-row select { font-size: var(--fs-xs); padding: 4px 6px; max-width: 110px; }
 .org-rename { width: 110px; padding: 2px 8px; font-size: var(--fs-sm); }
+
+/* 홈 할 일: 체크 + 줄 */
+.todo-line { grid-template-columns: auto minmax(0, 1fr); cursor: default; padding: 0 0 0 var(--sp-2); }
+.todo-check { width: 20px; height: 20px; border-radius: var(--r-sm); border: 1.5px solid var(--muted); background: none; padding: 0; cursor: pointer; flex: none; }
+.todo-check:hover { border-color: var(--accent); background: var(--accent-soft); }
+.todo-go { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 0; background: none; color: inherit; text-align: left; padding: var(--sp-2) 10px var(--sp-2) 0; font: inherit; cursor: pointer; min-width: 0; }
+
+/* 기각: 끝난 상태. 회색 점 + 흐린 글자 (취소선 없음) */
+.st[data-st="기각"]::before { background: var(--st-rejected); }
+.st[data-st="기각"] { opacity: .6; }
+.col[data-st="기각"] .col-head i { background: var(--st-rejected); }
+.col[data-st="기각"] .card { opacity: .65; }
+.decide.rejected { background: var(--soft); }

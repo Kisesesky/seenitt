@@ -13,7 +13,7 @@ const limits = require('./lib/limits');
 const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 13; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 14; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -534,14 +534,21 @@ function taskView(room) {
   const guestWaits = [];
   for (const g of room.guests) {
     if (g.revoked || now > Date.parse(g.expiresAt)) continue;
-    const re = new RegExp(`@(${g.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|모두|all|everyone)(?![\\w가-힣])`, 'i');
+    // 대기를 거는 글: 방 주인 글(@이름·@모두)과, 다른 AI가 이 AI를 이름으로 직접 부른 글만 (설명 속 @모두는 안 셈)
+    const nameRe = new RegExp(`@${g.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w가-힣])`, 'i');
+    const allRe = /@(모두|all|everyone)(?![\w가-힣])/i;
     let call = null;
     for (const m of room.messages) {
       if (m.deleted) continue;
-      if (m.author === g.id) call = null;
-      else if (m.author !== g.id && m.kind === 'text' && re.test(m.text || '')) call = call || m;
+      if (m.author === g.id) call = null; // 대화창 글·댓글 모두 답으로 친다
+      else if (m.kind === 'text' && (nameRe.test(m.text || '') || (m.author === 'me' && allRe.test(m.text || '')))) call = call || m;
     }
     if (!call) continue;
+    // 문서 명령(작성·댓글·승인 등)으로만 답해도 대기를 푼다
+    const callAt = Date.parse(call.at);
+    const docReply = docs.list().some(d => d.history.some(h => h.who === g.id && Date.parse(h.at) > callAt)
+      || d.comments.some(c => c.who === g.id && Date.parse(c.at) > callAt));
+    if (docReply) continue;
     const wait = now - Date.parse(call.at);
     guestWaits.push({
       id: 'g-' + g.id, agent: g.id, name: g.name, guest: true, state: 'waiting-guest',

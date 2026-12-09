@@ -269,6 +269,7 @@ $('pin-bar').addEventListener('click', async e => {
 function jumpTo(id) {
   const m = room.messages.find(x => x.id === id);
   if (!m) return;
+  if (view !== 'chat') setView('chat'); // 다른 보기가 대화를 가리고 있으면 대화로
   if (m.parent) openThread(m.parent);
   requestAnimationFrame(() => {
     const el = document.querySelector(`${m.parent ? '#thread-log' : '#log'} [data-mid="${id}"]`);

@@ -207,7 +207,9 @@ function drawDoc(x) {
   const delReq = x.deleteRequest && !ed ? `<div class="decide del"><span>${esc(x.deleteRequest.whoName)}이(가) 삭제를 요청했어요${x.deleteRequest.reason ? `: ${esc(x.deleteRequest.reason)}` : ''}</span>
     <button type="button" class="ghost" data-dact="delete-reject">거절</button><button type="button" class="danger-btn" data-dact="delete-approve">삭제 승인</button></div>` : '';
   const decide = review && !ed ? `<div class="decide"><span>${x.stage === 5 ? '내가 확인할 차례예요.' : `지금 ${esc(x.reviewers.join(', ') || x.stageName)} 검토 중이에요. 바로 결정해도 돼요.`}</span>
-    <button type="button" class="ghost" data-dact="changes">수정 요청</button><button type="button" class="primary" data-dact="approve">승인</button></div>` : '';
+    <button type="button" class="ghost" data-dact="reject">기각</button><button type="button" class="ghost" data-dact="changes">수정 요청</button><button type="button" class="primary" data-dact="approve">승인</button></div>`
+    : x.status === '기각' && !ed ? `<div class="decide rejected"><span>기각된 문서예요${(() => { const c = [...x.comments].reverse().find(k => k.kind === 'feedback' && /^기각 사유:/.test(k.text)); return c ? ` · ${esc(c.whoName)}: ${esc(c.text.replace(/^기각 사유:\s*/, ''))}` : ''; })()}</span>
+    <button type="button" class="ghost" data-dact="reopen">다시 진행</button></div>` : '';
   $('doc-page').innerHTML = crumb
     + (ed ? `<input class="ptitle" id="df-title" value="${esc(x.title)}" placeholder="제목 없음">` : `<h1 class="ptitle">${esc(x.title)}</h1>`)
     + props + delReq + decide + '<hr>'
@@ -313,6 +315,11 @@ $('doc-page').addEventListener('click', async e => {
     if (!note()) { $('dc-text').focus(); $('dc-text').scrollIntoView({ block: 'center' }); return toast('무엇을 고칠지 댓글 칸에 적고 다시 눌러 주세요', true); }
     doc = await docAct(no, 'changes', { note: note() }); if (doc) toast('수정을 요청했어요');
   }
+  else if (act === 'reject') {
+    if (!note()) { $('dc-text').focus(); $('dc-text').scrollIntoView({ block: 'center' }); return toast('기각 사유를 댓글 칸에 적고 다시 눌러 주세요', true); }
+    doc = await docAct(no, 'reject', { note: note() }); if (doc) toast('기각했어요');
+  }
+  else if (act === 'reopen') { doc = await docAct(no, 'reopen', {}); if (doc) toast('다시 진행으로 돌렸어요'); }
   else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
   else if (act === 'comment') { if (!note()) return; doc = await docAct(no, 'comment', { text: note() }); }
   else if (act === 'delete-approve') {

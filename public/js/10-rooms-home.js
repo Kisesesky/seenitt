@@ -47,6 +47,13 @@ function switchRoom(id) {
   // 방마다 다시 그리기
   logKey = threadKey = notesKey = toolbarKey = friendsKey = roomsKey = viewKey = '';
   threadId = null; lastCount = -1;
+  // 방을 바꾸면 보기는 늘 '대화'로 (나를 부른 글 보기가 다음 방까지 이어지지 않게). goCalls()는 이 뒤에 다시 켠다
+  if (view !== 'chat') {
+    view = 'chat';
+    document.body.classList.remove('view-threads', 'view-mentions');
+    document.querySelectorAll('#view-tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === 'chat'));
+    $('threads-view').hidden = true;
+  }
   document.body.classList.remove('thread-open');
   $('pin-bar').hidden = true;
   $('log').innerHTML = '';
@@ -205,7 +212,7 @@ function renderHome() {
   const roomsW = w('방별 새 글', `<div class="w-list">${rooms.map(r => {
     const n = unreadIn(r);
     return `<button type="button" class="w-item" data-go-room="${r.id}"><span class="room-ico">${esc(initials(r.name))}</span>
-      <span class="t"><b>${esc(r.name)}</b><span>${r.busy ? 'AI가 답하는 중…' : r.last ? esc(`${r.last.who}: ${r.last.text}`) : '아직 대화가 없어요'}</span></span>
+      <span class="t"><b>${esc(r.name)}</b><span>${r.busy ? 'AI가 답하는 중…' : r.last ? esc(`${r.last.who}: ${plainText(r.last.text)}`) : '아직 대화가 없어요'}</span></span>
       <span class="r">${n ? `<span class="pill">${n > 99 ? '99+' : n}</span>` : esc(ago(r.last?.at))}</span></button>`;
   }).join('')}</div>`, { n: totalNew ? `새 글 ${totalNew}` : '' });
 
@@ -214,7 +221,7 @@ function renderHome() {
   const newM = h.mentions.filter(m => m.at > seenM).length;
   const mentionsW = w('나를 부른 글', h.mentions.length ? `<div class="w-list">${h.mentions.slice(0, 6).map(m => `
     <button type="button" class="w-item" data-go-room="${m.room}" data-go-msg="${m.id}">${avatarOf(h.agents.find(a => a.id === m.author) || h.guests.find(g => g.id === m.author) || { id: m.author })}
-      <span class="t"><b>${esc(m.who)} <span class="muted" style="display:inline;font-weight:400">· ${esc(m.roomName)}</span></b><span>${esc(m.text)}</span></span>
+      <span class="t"><b>${esc(m.who)} <span class="muted" style="display:inline;font-weight:400">· ${esc(m.roomName)}</span></b><span>${esc(plainText(m.text))}</span></span>
       <span class="r">${m.at > seenM ? '<span class="pill">새</span>' : esc(ago(m.at))}</span></button>`).join('')}</div>`
     : '<div class="w-empty">AI가 @나로 부른 글이 없어요.</div>', { n: newM ? `새 ${newM}` : '' });
   // 대표 결정 대기: 승인 요청 · 내 차례 문서 · 아직 확인 안 한 @나 호출. 처리하면 목록에서 빠진다.
@@ -224,7 +231,7 @@ function renderHome() {
     const av = avatarOf(h.agents.find(a => a.id === d.author) || h.guests.find(g => g.id === d.author) || { id: d.author });
     const go = d.docNo ? `data-go-doc="${d.docNo}"` : `data-go-room="${d.room}" data-go-msg="${d.parent || d.id}"${d.parent ? ` data-go-sub="${d.id}"` : ''}${d.type === 'call' ? ` data-call-seen="${d.room}|${d.id}"` : ''}`;
     return `<button type="button" class="w-item" ${go}>${av}
-      <span class="t"><b><span class="dec-tag" data-t="${d.type}">${TYPE[d.type]}</span>${esc(d.who)}${d.roomName ? ` <span class="muted" style="display:inline;font-weight:400">· ${esc(d.roomName)}</span>` : ` <span class="muted" style="display:inline;font-weight:400">· D${d.docNo}</span>`}</b><span>${esc(d.text)}</span></span>
+      <span class="t"><b><span class="dec-tag" data-t="${d.type}">${TYPE[d.type]}</span>${esc(d.who)}${d.roomName ? ` <span class="muted" style="display:inline;font-weight:400">· ${esc(d.roomName)}</span>` : ` <span class="muted" style="display:inline;font-weight:400">· D${d.docNo}</span>`}</b><span>${esc(plainText(d.text))}</span></span>
       <span class="r">${esc(ago(d.at))}</span></button>`;
   };
   // 3-1: 맨 위에 "지금 확인할 것" 세 가지만 크게 (안 읽은 호출 · 결재 대기 · 대표 결정 대기)
@@ -236,9 +243,10 @@ function renderHome() {
     ${focusCol('결재 대기', dec.filter(d => d.type === 'doc' || d.type === 'delete'), '내 차례 문서가 없어요', '<button type="button" class="ghost small round" data-go-docs>문서함</button>')}
     ${focusCol('대표 결정 대기', dec.filter(d => d.type === 'approval'), '승인할 요청이 없어요')}
   </div>`;
+  // 할 일은 줄마다 완료 체크 (누르면 그 방 할 일을 끝냄)
   const todosW = w('할 일 · 예약', (h.todos.length ? `<div class="w-list">${h.todos.slice(0, 6).map(t => `
-    <button type="button" class="w-item" data-go-room="${t.room}"><span class="room-ico">${esc(initials(t.roomName))}</span>
-      <span class="t"><b>${esc(t.text)}</b><span>${esc(t.roomName)}${t.assignee ? ' · ' + esc(t.assignee) : ''}</span></span><span class="r">${esc(ago(t.at))}</span></button>`).join('')}</div>`
+    <div class="w-item todo-line"><button type="button" class="todo-check" data-todo-done="${t.room}|${t.id}" title="완료" aria-label="${esc(t.text)} 완료"></button>
+      <button type="button" class="todo-go" data-go-room="${t.room}"><span class="t"><b>${esc(t.text)}</b><span>${esc(t.roomName)}${t.assignee ? ' · ' + esc(t.assignee) : ''}</span></span><span class="r">${esc(ago(t.at))}</span></button></div>`).join('')}</div>`
     : '<div class="w-empty">열린 할 일이 없어요.</div>')
     + (h.schedules.length ? `<div class="w-sub">다가오는 예약</div><div class="w-list">${h.schedules.slice(0, 4).map(sc => `
     <button type="button" class="w-item" data-go-room="${sc.room}"><span class="room-ico">${esc(initials(sc.roomName))}</span>
@@ -272,8 +280,9 @@ function renderHome() {
   const isToday = b && new Date(b.at).toDateString() === new Date().toDateString();
   const max = Math.max(1, ...h.agents.map(a => a.today));
   const usage = h.agents.map(a => `<div class="bar-row"><span>${esc(a.name)}</span><span class="bar"><i style="width:${Math.round(a.today / max * 100)}%"></i></span><span class="muted">${a.today.toLocaleString()}</span></div>`).join('');
-  const briefW = w('오늘 브리핑', (b ? `<div class="briefing">${esc(b.text)}</div><div class="muted" style="font-size:12px;margin-top:6px">${esc(b.by)} · ${isToday ? time(b.at) : new Date(b.at).toLocaleString('ko-KR')}${isToday ? '' : ' (오늘 것 아님)'}</div>`
-    : `<div class="w-empty">오늘 모든 방의 대화를 AI가 방마다 2~3줄로 정리해 드려요.${h.summarizer ? '' : ' (지금은 연결된 AI가 없어요)'}</div>`)
+  // 오늘 것이 아니면 본문을 숨긴다 (지난 내용이 사실처럼 보이지 않게)
+  const briefW = w('오늘 브리핑', (b && isToday ? `<div class="briefing">${esc(plainText(b.text, true))}</div><div class="muted" style="font-size:12px;margin-top:6px">${esc(b.by)} · ${time(b.at)}</div>`
+    : `<div class="w-empty">${b ? '오늘 브리핑이 아직 없어요. ' : ''}오늘 모든 방의 대화를 AI가 방마다 2~3줄로 정리해 드려요.${h.summarizer ? '' : ' (지금은 연결된 AI가 없어요)'}</div>`)
     + `<div class="w-sub">오늘 사용량 (토큰)</div>${usage}`,
     { wide: true, act: `<button type="button" class="ghost small round" id="brief-btn" ${briefingBusy || !h.summarizer ? 'disabled' : ''}>${briefingBusy ? '정리하는 중…' : b && isToday ? '다시 만들기' : '브리핑 만들기'}</button>` });
 
@@ -289,6 +298,15 @@ $('widgets').addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('[data-go-docs]')) return openDocs();
+  const td = e.target.closest('[data-todo-done]');
+  if (td) {
+    const [rid, tid] = td.dataset.todoDone.split('|');
+    td.disabled = true;
+    const res = await postJson(`/api/rooms/${rid}/todos/${tid}/update`, { done: true });
+    if (res && res.error) { td.disabled = false; return toast(res.error, true); }
+    home.todos = home.todos.filter(t => t.id !== tid); homeKey = ''; renderHome();
+    return toast('할 일을 끝냈어요');
+  }
   const gd = e.target.closest('[data-go-doc]');
   if (gd) { openDocs(); return openDoc(gd.dataset.goDoc); }
   const cs = e.target.closest('[data-call-seen]');
@@ -304,3 +322,15 @@ $('widgets').addEventListener('click', async e => {
     wait();
   }
 });
+
+// 미리보기용 글자만: **굵게**·[이름](주소)·`코드`·# 제목 같은 마크다운 기호를 뗀다
+function plainText(text, keepLines = false) {
+  let t = String(text || '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|==|~~)(.+?)\1/g, '$2')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>)\s+/gm, '')
+    .replace(/^\s*[-*]\s+/gm, keepLines ? '· ' : '');
+  if (!keepLines) t = t.replace(/\s+/g, ' ');
+  return t.trim();
+}
