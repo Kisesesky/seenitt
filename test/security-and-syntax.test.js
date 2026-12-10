@@ -39,14 +39,18 @@ test('프론트엔드 회귀 가드: homeKey 잔존, 인라인 이벤트 핸들�
 });
 
 test('보안 헤더 및 timingSafeEqual 적용 확인', () => {
+  const util = fs.readFileSync(path.join(ROOT, 'lib/http-util.js'), 'utf8');
+  assert.match(util, /X-Content-Type-Options.*nosniff/);
+  assert.match(util, /X-Frame-Options.*DENY/);
+  assert.match(util, /Referrer-Policy.*no-referrer/);
+  assert.match(util, /script-src 'self'/);
+  assert.match(util, /timingSafeEqual/);
+
   const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
-  assert.match(srv, /X-Content-Type-Options.*nosniff/);
-  assert.match(srv, /X-Frame-Options.*DENY/);
-  assert.match(srv, /Referrer-Policy.*no-referrer/);
-  assert.match(srv, /Content-Security-Policy.*script-src 'self'/);
+  assert.match(srv, /applySecurityHeaders\s*\(\s*res\s*\)/);
 
   const accSrc = fs.readFileSync(path.join(ROOT, 'lib/access.js'), 'utf8');
-  assert.match(accSrc, /timingSafeEqual/);
+  assert.match(accSrc, /\bsafeEq\b/);
 });
 
 test('lib/access.js: 로컬 허용, 외부 IP 거부, Tailscale 정책 동작', () => {

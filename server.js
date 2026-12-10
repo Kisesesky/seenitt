@@ -21,6 +21,7 @@ const tunnel = require('./lib/tunnel');
 const access = require('./lib/access');
 const notify = require('./lib/notify');
 const notes = require('./lib/notes');
+const { MIME, applySecurityHeaders, sendJson, readBody } = require('./lib/http-util');
 const { createExternalServer } = require('./lib/external');
 
 const PORT = Number(process.env.PORT) || 4317;
@@ -239,6 +240,7 @@ function onGuestMessageOnce(roomId, guestId, text, replyNo, reqId, opts = {}) {
 const { allMembers, memberIds, ga, nameOfAny, announceDoc, docMentions, runDocCommands, docsNote, members, membersNote, APPROVAL, approvalText, deadlineStatus } =
   require('./lib/room-flow')({ store, docs, agents, notify, displayName, askAgent, systemNote });
 const docsApi = require('./lib/docs-api')({ askAgent, docs, readBody, store, systemNote, nameOfAny, allMembers, announceDoc, docMentions, memberIds, ga, sendJson });
+const codeApi = require('./lib/code-api')({ access, codeConfig, github, store });
 const roomMessages = require('./lib/room-messages')({ APPROVAL, REACTIONS, UPLOAD_DIR, approvalText, crypto, displayName, docs, fs, memberNote, nameOfAny, path, postAsMe, readBody, roomDeltaView, roomStateRev, roomView, sendJson, status, store, systemNote });
 const roomAdmin = require('./lib/room-admin')({ APP_KEYS, AVATAR_DIR, EXT_PORT, INTERVALS, INVITE_DAYS, access, askAgent, cleanLook, cli, crypto, debates, displayName, fs, memberNote, members, notes, onGuestMessage, path, readBody, roomView, roomsSummary, sendJson, store, systemNote, tasks, tunnel });
 
@@ -725,30 +727,6 @@ async function runDebate(roomId, topic) {
   delete debates[roomId];
 }
 
-// ── HTTP ─────────────────────────────────────────────────
-
-function sendJson(res, code, body) {
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify(body));
-}
-
-// 요청 본문(JSON). 사진을 올리는 주소만 크게(12MB, 사진 8MB + base64 여유) 받고, 나머지는 1MB.
-function readBody(req) {
-  const limit = /\/(upload|photo)$/.test((req.url || '').split('?')[0]) ? 12e6 : 1e6;
-  return new Promise((resolve, reject) => {
-    let data = '', tooBig = false;
-    req.on('data', c => {
-      if (tooBig) return;
-      data += c;
-      if (data.length > limit) { tooBig = true; data = ''; }
-    });
-    req.on('end', () => {
-      if (tooBig) { const e = new Error(limit > 1e6 ? '사진이 너무 커요 (8MB까지)' : '보낸 내용이 너무 길어요'); e.status = 413; return reject(e); }
-      try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); }
-    });
-    req.on('error', reject);
-  });
-}
 
 // 최근 확인 시각들로 평균 간격(분)을 구한다. 기록이 적으면 null.
 function observedInterval(times) {
@@ -977,17 +955,9 @@ function roomView(room, req) {
   };
 }
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json',
-};
-
 const server = http.createServer(async (req, res) => {
   // 공통 보안 응답 헤더 (인라인 스크립트 실행 차단·클릭재킹·MIME 스니핑 방지)
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  applySecurityHeaders(res);
 
   const url = new URL(req.url, `http://${req.headers.host}`);
   const parts = url.pathname.split('/').filter(Boolean);
@@ -1050,41 +1020,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, limits.getLimits(url.searchParams.get('force') === '1'));
     }
 
-    // ── '코드' 탭: GitHub 저장소 읽기 (push한 코드만). 토큰은 절대 응답에 넣지 않는다 ──
-    if (url.pathname === '/api/code' && req.method === 'GET') {
-      const cfg = codeConfig();
-      const base = { repo: cfg.repo, branch: cfg.branch, hasToken: !!cfg.token, canEdit: access.isLocal(req) };
-      try {
-        const commits = await github.commits(url.searchParams.get('fresh') === '1');
-        const sha = commits.some(c => c.sha === url.searchParams.get('sha')) ? url.searchParams.get('sha') : (commits[0] || {}).sha;
-        const tree = sha ? await github.tree(sha, url.searchParams.get('fresh') === '1') : [];
-        return sendJson(res, 200, { ...base, commits, sha, tree, truncated: !!tree.truncated, rate: github.rate() });
-      } catch (err) { return sendJson(res, 200, { ...base, error: err.message, commits: [], tree: [] }); }
-    }
-    if (url.pathname === '/api/code/file' && req.method === 'GET') {
-      const sha = url.searchParams.get('sha') || '';
-      const p = url.searchParams.get('path') || '';
-      if (!/^[0-9a-f]{40}$/.test(sha) || !p || p.includes('..')) return sendJson(res, 400, { error: '잘못된 파일 주소예요' });
-      try { return sendJson(res, 200, { path: p, sha, text: await github.file(sha, p, url.searchParams.get('fresh') === '1') }); } catch (err) { return sendJson(res, err.status === 404 ? 404 : 502, { error: err.message }); }
-    }
-    if (url.pathname === '/api/code/commit' && req.method === 'GET') {
-      const sha = url.searchParams.get('sha') || '';
-      if (!/^[0-9a-f]{40}$/.test(sha)) return sendJson(res, 400, { error: '잘못된 커밋 주소예요' });
-      try { return sendJson(res, 200, await github.commit(sha, url.searchParams.get('fresh') === '1')); } catch (err) { return sendJson(res, err.status === 404 ? 404 : 502, { error: err.message }); }
-    }
-    // POST /api/code/settings { repo, branch, token?, clearToken? } — 저장소·브랜치·읽기 전용 토큰 (맥에서만)
-    if (url.pathname === '/api/code/settings' && req.method === 'POST') {
-      if (!access.isLocal(req)) return sendJson(res, 403, { error: '맥에서만 바꿀 수 있어요' });
-      const body = await readBody(req);
-      const cur = codeConfig();
-      const repo = String(body.repo || cur.repo).trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
-      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return sendJson(res, 400, { error: '저장소는 owner/repo 형식으로 적어 주세요' });
-      const branch = String(body.branch || cur.branch || 'main').trim().slice(0, 100);
-      const token = body.clearToken ? '' : (typeof body.token === 'string' && body.token.trim() ? body.token.trim() : cur.token || '');
-      store.setSettings({ code: { repo, branch, token } });
-      github.reset();
-      return sendJson(res, 200, { repo, branch, hasToken: !!token });
-    }
+    // ── '코드' 탭 API → lib/code-api.js ──
+    if (await codeApi(req, res, url)) return;
 
     // POST /api/agent-name { id, name } — 내 맥 AI의 부르는 이름(호칭). 이름만 바꾸는 전용 경로 (맥에서만)
     if (req.method === 'POST' && url.pathname === '/api/agent-name') {
