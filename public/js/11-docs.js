@@ -109,7 +109,8 @@ function renderDocs() {
   const inFolder = d.docs.filter(x => !docsFolder || x.kind === docsFolder);
   $('docs-folders').innerHTML = `<button type="button" class="df-item ${docsFolder ? '' : 'on'}" data-folder=""><span>전체</span><b>${d.docs.length}</b></button>`
     + d.kinds.map(k => `<div class="df-row"><button type="button" class="df-item ${docsFolder === k ? 'on' : ''}" data-folder="${esc(k)}"><span>${esc(k)}</span><b>${d.docs.filter(x => x.kind === k).length || ''}</b></button>${k === '일반' ? '' : `<span class="df-tools"><button type="button" data-folder-rename="${esc(k)}" title="이름 바꾸기" aria-label="${esc(k)} 이름 바꾸기">${ICON.pen}</button><button type="button" data-folder-remove="${esc(k)}" title="지우기" aria-label="${esc(k)} 폴더 지우기">×</button></span>`}</div>`).join('')
-    + '<form class="df-add" id="df-add"><input id="df-add-name" maxlength="10" placeholder="+ 새 폴더" aria-label="새 폴더 이름"></form>';
+    + '<form class="df-add" id="df-add"><input id="df-add-name" maxlength="10" placeholder="+ 새 폴더" aria-label="새 폴더 이름"></form>'
+    + '<button type="button" class="df-add-mob" id="df-add-mob" aria-label="새 폴더 추가">+ 새 폴더</button>';
   const filters = [['all', '전체', inFolder.length], ['me', '내 확인 필요', mineN]];
   $('docs-filter').innerHTML = filters.map(([k, label, n]) => `<button type="button" data-df="${k}" class="${docsFilter === k ? 'on' : ''}">${esc(label)}${n ? `<b>${n}</b>` : ''}</button>`).join('');
   const base = docsFilter === 'me' ? d.docs.filter(docNeedsMe) : inFolder;
@@ -164,8 +165,9 @@ function renderDocs() {
     $('dtable').innerHTML = `<div class="drow head"><span>${docsSelectMode ? `<input type="checkbox" class="dchk" id="docs-check-all" ${allChecked ? 'checked' : ''} aria-label="전체 선택">` : ''}제목</span><span>상태</span><span>결재</span><span>작성</span><span>담당</span><span>폴더</span><span>수정</span></div>`
       + shown.map(x => {
         const checked = docsSelected.has(x.no);
+        const mobMeta = `${x.authorName}${stageText(x) ? ` · ${stageText(x)}` : ''} · ${ago(x.updatedAt)}`;
         return `<button type="button" class="drow ${docNeedsMe(x) ? 'mine' : ''}${docsSelectMode && checked ? ' selected' : ''}" data-doc="${x.no}">
-        <span class="dt">${docsSelectMode ? `<input type="checkbox" class="dchk" data-dchk="${x.no}" ${checked ? 'checked' : ''} aria-label="D${x.no} 선택">` : ''}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg><span class="dt-title">${esc(x.title)}</span> <small>D${x.no}</small>${x.deleteRequest ? '<span class="st del-tag">삭제 요청</span>' : ''}</span>
+        <span class="dt"><span class="dt-top">${docsSelectMode ? `<input type="checkbox" class="dchk" data-dchk="${x.no}" ${checked ? 'checked' : ''} aria-label="D${x.no} 선택">` : ''}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg><span class="dt-title">${esc(x.title)}</span> <small>D${x.no}</small>${x.deleteRequest ? '<span class="st del-tag">삭제 요청</span>' : ''}</span><span class="drow-mob-meta">${esc(mobMeta)}</span></span>
         <span>${stPill(x.status)}</span><span class="dm">${esc(stageText(x))}</span>
         <span class="dm">${esc(x.authorName)}${crownIf(x.author)}</span><span class="dm">${esc(x.assigneeName || '')}${x.assigneeName ? crownIf(x.assignee) : ''}</span>
         <span class="dm">${esc(x.kind)}</span><span class="dm">${esc(ago(x.updatedAt))}</span></button>`;
@@ -597,6 +599,21 @@ async function folderOp(body, okMsg) {
   return true;
 }
 $('docs-folders').addEventListener('click', e => {
+  if (e.target.closest('#df-add-mob')) {
+    openModal(`<h4>새 폴더 만들기</h4>
+      <input id="folder-add-modal-input" maxlength="10" placeholder="폴더 이름 (예: 기획, 디자인)">
+      <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">취소</button><button type="button" class="primary" id="folder-add-modal-ok">만들기</button></div>`);
+    const inp = $('folder-add-modal-input');
+    inp.focus();
+    const submit = async () => {
+      const name = inp.value.trim();
+      if (!name) return toast('폴더 이름을 적어 주세요', true);
+      if (await folderOp({ op: 'add', name }, `${name} 폴더를 만들었어요`)) closeModal();
+    };
+    $('folder-add-modal-ok').addEventListener('click', submit);
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) submit(); });
+    return;
+  }
   const f = e.target.closest('[data-folder]');
   if (f) { docsFolder = f.dataset.folder; docsFilter = 'all'; docsKey = ''; return renderDocs(); }
   const rn = e.target.closest('[data-folder-rename]');

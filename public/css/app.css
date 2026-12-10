@@ -1082,10 +1082,12 @@ body.view-threads .typing, body.view-mentions .typing { display: none; }
   .left { display: none; }
   #rooms-toggle, .nav-menu-btn { display: grid; }
   .app-scroll { padding: 16px var(--sp-4) 30px; }
-  .drow { grid-template-columns: 1fr 84px 72px; }
+  .drow { grid-template-columns: 1fr 84px 72px; align-items: center; }
   .drow > span:nth-child(n+3) { display: none; }
   .drow > span:nth-child(6) { display: block; } /* 좁아도 폴더 칸은 남긴다 */
   .drow > span:nth-child(2) { border-right: 0; }
+  .drow .dt { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .drow-mob-meta { display: block; font-size: var(--fs-2xs); color: var(--muted); padding-left: 22px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .docs-bar .docs-filter { margin-left: 0; }
   .dpage .ptitle { font-size: var(--fs-xl); }
   .props { grid-template-columns: 88px 1fr; }
@@ -1110,7 +1112,7 @@ body.view-threads .typing, body.view-mentions .typing { display: none; }
   header h2 { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .app-head { min-height: 52px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; gap: 8px; }
   .app-scroll { padding: 14px 14px 28px; }
-  .faces + .count { display: none; }
+  .faces + .count { display: inline-block; font-size: var(--fs-xs); color: var(--muted); }
   .mode-chip { max-width: 34vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .friends-toggle { padding: var(--sp-2); }
   #friends-toggle.on { background: none; color: var(--muted); }
@@ -1173,7 +1175,7 @@ body.view-threads .typing, body.view-mentions .typing { display: none; }
   #toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
   header { padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); }
   .toolbar { padding: 6px 14px; gap: var(--sp-2); flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
-  .usage { display: none; }
+  .usage { display: inline-flex; flex: none; font-size: var(--fs-xs); }
   #log { padding: 14px; }
   .msg { grid-template-columns: 46px 1fr; padding: 2px 10px 2px var(--sp-1); }
   .msg { margin: 0 var(--sp-2); }
@@ -1522,8 +1524,10 @@ header .faces { flex: none; }
 }
 /* 6) 표 제목 말줄임, D번호·확인 점은 그대로 */
 .drow .dt { gap: 6px; }
+.drow .dt-top { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; }
 .drow .dt svg, .drow .dt small, .drow .dt .del-tag { flex: none; }
 .dt-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.drow-mob-meta { display: none; }
 
 /* 결재선에서 대표 차례(주황 바탕)면 왕관은 흰색 */
 .chain .now .crown { fill: var(--on-accent); stroke: var(--on-accent); }
@@ -1655,6 +1659,7 @@ button.route-chip:hover { background: var(--accent); color: var(--on-accent); }
 .df-tools svg { width: 13px; height: 13px; }
 .df-add input, .df-rename { width: 100%; padding: 5px 10px; font-size: var(--fs-sm); border-radius: var(--r-md); }
 .df-add { margin-top: var(--sp-1); }
+.df-add-mob { display: none; }
 @media (max-width: 900px) {
   #docs-list { grid-template-columns: 1fr; gap: var(--sp-2); }
   .docs-folders { position: static; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
@@ -1662,6 +1667,12 @@ button.route-chip:hover { background: var(--accent); color: var(--on-accent); }
   .df-item { border-radius: var(--r-full); background: var(--soft); padding: 6px 12px; -webkit-touch-callout: none; user-select: none; }
   .df-item.on { background: var(--accent-soft); color: var(--accent-text); }
   .df-add { display: none !important; }
+  .df-add-mob {
+    display: inline-flex; align-items: center; flex: none; border: 1px dashed var(--line); background: none;
+    color: var(--muted); border-radius: var(--r-full); padding: 6px 12px; font: inherit; font-size: var(--fs-sm);
+    cursor: pointer; white-space: nowrap;
+  }
+  .df-add-mob:hover { background: var(--soft); color: var(--text); }
   .df-tools { display: none !important; }
   .df-row:hover .df-item b { visibility: visible; }
 }
@@ -1781,13 +1792,16 @@ button.route-chip:hover { background: var(--accent); color: var(--on-accent); }
   .code-files-btn { display: inline-flex; }
   .code-head { min-height: 52px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; }
   .code-repo .muted { display: none; }
-  .code-latest .cn, .code-latest > .muted { display: none; }
+  .code-latest .cn { display: none; }
   .code-body { grid-template-columns: 1fr; position: relative; }
   .code-tree { position: absolute; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 2; display: none; padding-left: var(--sp-3); border-right: 1px solid var(--line); box-shadow: var(--shadow-pop); }
   body.code-tree-open .code-tree { display: block; }
   .code-crumbs, .code-pad { padding-left: var(--sp-3); padding-right: var(--sp-3); }
-  .fh-btn span { display: none; }
-  .code-commit { grid-template-columns: minmax(0, 1fr) auto; } .code-commit small { display: none; }
+  .code-fhead { flex-wrap: wrap; gap: 4px; }
+  .fh-btn { padding: 4px 6px; gap: 3px; font-size: var(--fs-2xs); }
+  .fh-btn span { display: inline; }
+  .code-commit { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .code-commit small { display: block; grid-column: 1 / -1; font-size: var(--fs-2xs); }
   .cdiff-row { align-items: flex-start; }
   .cdiff-name { white-space: normal; overflow-wrap: anywhere; }
 }

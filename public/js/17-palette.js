@@ -186,3 +186,6 @@ window.addEventListener('keydown', e => {
   const el = $(id);
   if (el) el.addEventListener('click', () => { setRooms(false); openPalette(); });
 });
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-open-palette]')) { setRooms(false); openPalette(); }
+});
