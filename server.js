@@ -241,6 +241,7 @@ const { allMembers, memberIds, ga, nameOfAny, announceDoc, docMentions, runDocCo
   require('./lib/room-flow')({ store, docs, agents, notify, displayName, askAgent, systemNote });
 const docsApi = require('./lib/docs-api')({ askAgent, docs, readBody, store, systemNote, nameOfAny, allMembers, announceDoc, docMentions, memberIds, ga, sendJson });
 const codeApi = require('./lib/code-api')({ access, codeConfig, github, store });
+const profileSearchApi = require('./lib/profile-search-api')({ store, docs, agents, access, AVATAR_DIR, SHAPES, COLORS, displayName, systemNote, roomView });
 const roomMessages = require('./lib/room-messages')({ APPROVAL, REACTIONS, UPLOAD_DIR, approvalText, crypto, displayName, docs, fs, memberNote, nameOfAny, path, postAsMe, readBody, roomDeltaView, roomStateRev, roomView, sendJson, status, store, systemNote });
 const roomAdmin = require('./lib/room-admin')({ APP_KEYS, AVATAR_DIR, EXT_PORT, INTERVALS, INVITE_DAYS, access, askAgent, cleanLook, cli, crypto, debates, displayName, fs, memberNote, members, notes, onGuestMessage, path, readBody, roomView, roomsSummary, sendJson, store, systemNote, tasks, tunnel });
 
@@ -1023,64 +1024,8 @@ const server = http.createServer(async (req, res) => {
     // ── '코드' 탭 API → lib/code-api.js ──
     if (await codeApi(req, res, url)) return;
 
-    // POST /api/agent-name { id, name } — 내 맥 AI의 부르는 이름(호칭). 이름만 바꾸는 전용 경로 (맥에서만)
-    if (req.method === 'POST' && url.pathname === '/api/agent-name') {
-      if (!access.isLocal(req)) return sendJson(res, 403, { error: '맥에서만 바꿀 수 있어요' });
-      const body = await readBody(req);
-      const a = agents.list.find(x => x.id === body.id);
-      if (!a) return sendJson(res, 400, { error: '내 맥 AI만 호칭을 바꿀 수 있어요' });
-      const name = String(body.name || '').trim();
-      if (name) {
-        if (name.length > 12 || /[\s@#\[\]]/.test(name)) return sendJson(res, 400, { error: '호칭은 띄어쓰기·@·#·괄호 없이 12자까지예요' });
-        const low = name.toLowerCase();
-        const reserved = ['나', '모두', '대표', 'all', 'everyone', ...docs.rankNames(), ...require('./lib/teams').load(docs.teams())];
-        if (reserved.some(n => String(n).toLowerCase() === low)) return sendJson(res, 400, { error: `"${name}"은(는) 직급·팀·나·모두와 겹쳐서 쓸 수 없어요` });
-        const others = [
-          ...agents.list.filter(x => x.id !== a.id).flatMap(x => [x.name, x.baseName, ...(x.aliases || [])]),
-          ...store.listRooms().flatMap(r => r.guests.filter(g => !g.revoked).map(g => g.name)),
-        ];
-        if (others.some(n => String(n).toLowerCase() === low)) return sendJson(res, 400, { error: `"${name}"은(는) 다른 멤버 이름과 겹쳐요` });
-      }
-      const map = { ...(store.getSettings().agentNames || {}) };
-      if (name && name !== a.baseName) map[a.id] = name; else delete map[a.id];
-      store.setSettings({ agentNames: map });
-      agents.setNicknames(map);
-      const roomId = url.searchParams.get('room');
-      const room = roomId && store.getRoom(roomId);
-      if (room) systemNote(room.id, name && name !== a.baseName ? `${a.baseName}의 호칭을 "${name}"(으)로 정했어요. @${name}, @${a.baseName} 둘 다 불러져요.` : `${a.baseName}의 호칭을 원래대로 돌렸어요.`);
-      return sendJson(res, 200, room ? roomView(store.getRoom(room.id), req) : { ok: true });
-    }
-
-    // POST /api/me { name?, look? } · POST /api/me/photo { data } — 내 이름·아바타 (맥에서만)
-    if (req.method === 'POST' && (url.pathname === '/api/me' || url.pathname === '/api/me/photo')) {
-      if (!access.isLocal(req)) return sendJson(res, 403, { error: '맥에서만 바꿀 수 있어요' });
-      const body = await readBody(req);
-      const me = { ...(store.getSettings().me || {}) };
-      const oldPhoto = me.photo;
-      if (url.pathname === '/api/me/photo') {
-        const m = String(body.data || '').match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
-        if (body.data && !m) return sendJson(res, 400, { error: 'png·jpg·webp 사진만 쓸 수 있어요' });
-        if (m) {
-          const buf = Buffer.from(m[2], 'base64');
-          if (buf.length > 600 * 1024) return sendJson(res, 400, { error: '사진이 너무 커요' });
-          fs.mkdirSync(AVATAR_DIR, { recursive: true });
-          me.photo = `me-${Date.now()}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
-          fs.writeFileSync(path.join(AVATAR_DIR, me.photo), buf);
-        } else me.photo = null;
-        // 바꾸거나 지운 옛 사진 파일은 지운다 (쌓이지 않게)
-        if (oldPhoto && oldPhoto !== me.photo) { try { fs.unlinkSync(path.join(AVATAR_DIR, path.basename(oldPhoto))); } catch (_) {} }
-      } else {
-        if (typeof body.name === 'string') {
-          const name = body.name.trim().slice(0, 20);
-          if (['모두', 'all', 'everyone'].includes(name)) return sendJson(res, 400, { error: '쓸 수 없는 이름이에요' });
-          me.name = name || null;
-        }
-        if (body.look === null) me.look = null;
-        else if (body.look && SHAPES.includes(body.look.shape) && COLORS.includes(body.look.color)) me.look = { shape: body.look.shape, color: body.look.color };
-      }
-      store.setSettings({ me });
-      return sendJson(res, 200, { me });
-    }
+    // ── 전역 검색 · 프로필 · AI 호칭 API → lib/profile-search-api.js ──
+    if (await profileSearchApi(req, res, url)) return;
 
     // ── 문서함 API → lib/docs-api.js ──
     if (await docsApi(req, res, url)) return;

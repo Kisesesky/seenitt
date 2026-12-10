@@ -187,6 +187,7 @@ function drawCodeFile(info, isMd) {
   const n = code.lines.length;
   const md = isMd ? `<span class="seg" role="group" aria-label="보기"><button type="button" data-md="preview" class="${code.md === 'preview' ? 'on' : ''}">미리보기</button><button type="button" data-md="code" class="${code.md === 'code' ? 'on' : ''}">코드</button></span>` : '';
   const head = `<span class="muted">${n}줄 · ${fmtBytes(info.size || code.text.length)}</span><span class="grow"></span>${md}
+    <button type="button" class="fh-btn" id="code-quote" title="채팅방에 인용" aria-label="채팅방에 인용">${ICON.reply}<span>채팅에 인용</span></button>
     <button type="button" class="fh-btn" id="code-copy" title="원문 복사" aria-label="원문 복사">${CI.copy}<span>원문 복사</span></button>
     <a class="fh-btn" id="code-gh" target="_blank" rel="noopener" href="${ghUrl(path, code.mark && code.mark[0], code.mark && code.mark[1])}" title="GitHub에서 보기" aria-label="GitHub에서 보기">${CI.out}<span>GitHub에서 보기</span></a>`;
   let body;
@@ -389,6 +390,7 @@ $('code-main').addEventListener('click', async e => {
   if (fp) return showCodeFile(fp.dataset.path);
   const md = t.closest('[data-md]');
   if (md) { code.md = md.dataset.md; return drawCodeFile(codeTree().find(x => x.path === code.path) || {}, true); }
+  if (t.closest('#code-quote')) { quoteCodeToChat(); return; }
   if (t.closest('#code-copy')) { try { await navigator.clipboard.writeText(code.text); toast('원문을 복사했어요'); } catch (_) { toast('복사하지 못했어요', true); } return; }
   const ln = t.closest('[data-ln]');
   if (!ln) return;
@@ -403,6 +405,28 @@ $('code-main').addEventListener('click', async e => {
   if ($('code-gh')) $('code-gh').href = ghUrl(code.path, range[0], range[1]);
   try { await navigator.clipboard.writeText(ref); toast(`${ref} 복사했어요`); } catch (_) { toast(ref); }
 });
+function quoteCodeToChat(customPath) {
+  const p = customPath || code.path;
+  if (!p) return;
+  let snippet = `\`${p}\``;
+  if (!customPath && code.mark && code.lines.length) {
+    const [a, b] = code.mark;
+    const end = Math.min(b, a + 24);
+    const ref = `${p}:${a}${end > a ? '-' + end : ''}`;
+    const lang = codeLang(p) || '';
+    const body = code.lines.slice(a - 1, end).join('\n');
+    snippet = `\`${ref}\`\n\`\`\`${lang}\n${body}\n\`\`\``;
+  }
+  const targetRoom = ROOM || (roomsList[0] && roomsList[0].id) || 'general';
+  switchRoom(targetRoom);
+  const inp = $('input');
+  if (inp) {
+    inp.value = inp.value ? `${inp.value.trimEnd()}\n${snippet}\n` : `${snippet}\n`;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.focus();
+  }
+  toast('채팅 입력창에 코드를 인용했어요');
+}
 $('code-tree').addEventListener('click', e => {
   const d = e.target.closest('[data-dir]');
   if (d) {

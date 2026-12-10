@@ -2,6 +2,24 @@
 let paletteOpen = false;
 let paletteIdx = 0;
 let paletteItems = [];
+let paletteMsgHits = [];
+let paletteMsgQuery = '';
+let paletteSearchTimer = null;
+
+function jumpToRoomMessage(roomId, msgId, parentId) {
+  switchRoom(roomId);
+  setRooms(false);
+  const target = parentId || msgId;
+  const wait = (n = 0) => {
+    if (room && room.id === roomId && document.querySelector(`[data-mid="${target}"]`)) {
+      jumpTo(target);
+      if (parentId && typeof openThread === 'function') openThread(parentId);
+      return;
+    }
+    if (n < 30) setTimeout(() => wait(n + 1), 100);
+  };
+  setTimeout(wait, 40);
+}
 
 function buildPaletteItems(q) {
   const needle = (q || '').trim().toLowerCase();
@@ -40,12 +58,25 @@ function buildPaletteItems(q) {
       if (!f.path.toLowerCase().includes(needle)) continue;
       push('코드', f.path.split('/').pop(), f.path, () => {
         if (!codeOn) openCode();
-        if (typeof openCodeFile === 'function') openCodeFile(f.path);
+        if (typeof showCodeFile === 'function') showCodeFile(f.path);
       }, f.path);
-      if (++added >= 12) break;
+      if (++added >= 10) break;
     }
   }
-  return out.slice(0, 30);
+
+  // 5) 전체 방 대화 내용 전문 검색 결과
+  if (needle.length >= 2 && paletteMsgQuery === needle && paletteMsgHits.length) {
+    paletteMsgHits.forEach(h => {
+      out.push({
+        group: '대화 내용',
+        label: h.text,
+        sub: `${h.who} · #${h.roomName}`,
+        act: () => jumpToRoomMessage(h.room, h.id, h.parent),
+      });
+    });
+  }
+
+  return out.slice(0, 35);
 }
 
 function renderPalette() {
@@ -70,11 +101,34 @@ function renderPalette() {
   if (active) active.scrollIntoView({ block: 'nearest' });
 }
 
+function schedulePaletteSearch() {
+  clearTimeout(paletteSearchTimer);
+  const needle = $('palette-input').value.trim().toLowerCase();
+  if (needle.length < 2) {
+    paletteMsgHits = [];
+    paletteMsgQuery = '';
+    return;
+  }
+  paletteSearchTimer = setTimeout(async () => {
+    try {
+      const r = await fetch(`/api/search?q=${encodeURIComponent(needle)}`);
+      if (!r.ok) return;
+      const d = await r.json();
+      if (!paletteOpen || $('palette-input').value.trim().toLowerCase() !== needle) return;
+      paletteMsgQuery = needle;
+      paletteMsgHits = d.hits || [];
+      renderPalette();
+    } catch (_) {}
+  }, 180);
+}
+
 async function openPalette() {
   if (paletteOpen) return;
   closeMenu();
   paletteOpen = true;
   paletteIdx = 0;
+  paletteMsgHits = [];
+  paletteMsgQuery = '';
   $('palette').hidden = false;
   const inp = $('palette-input');
   inp.value = '';
@@ -91,6 +145,7 @@ async function openPalette() {
 function closePalette() {
   if (!paletteOpen) return;
   paletteOpen = false;
+  clearTimeout(paletteSearchTimer);
   $('palette').hidden = true;
 }
 
@@ -103,7 +158,11 @@ $('palette').addEventListener('click', e => {
   if (it && it.act) it.act();
 });
 
-$('palette-input').addEventListener('input', () => { paletteIdx = 0; renderPalette(); });
+$('palette-input').addEventListener('input', () => {
+  paletteIdx = 0;
+  renderPalette();
+  schedulePaletteSearch();
+});
 $('palette-input').addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); return closePalette(); }
   if (e.key === 'ArrowDown') { e.preventDefault(); paletteIdx = (paletteIdx + 1) % Math.max(1, paletteItems.length); return renderPalette(); }

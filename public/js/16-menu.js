@@ -268,6 +268,7 @@ function openCodeItemMenu(el, pos) {
     title: p,
     items: [
       { label: '열기', onClick: () => el.click() },
+      { label: '채팅에 인용', onClick: () => { if (typeof quoteCodeToChat === 'function') quoteCodeToChat(p); } },
       {
         label: '경로 복사',
         onClick: async () => {
