@@ -1133,8 +1133,12 @@ const server = http.createServer(async (req, res) => {
     // 정적 파일
     if (req.method === 'GET') {
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      const full = path.join(PUBLIC_DIR, file);
-      if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) {
+      // public 폴더 안의 '파일'만 내준다 (../ 로 밖을 가리키거나 폴더를 가리키면 404)
+      let full = '';
+      try { full = path.resolve(PUBLIC_DIR, decodeURIComponent(file)); } catch (_) { full = ''; }
+      let isFile = false;
+      if (full.startsWith(PUBLIC_DIR + path.sep)) { try { isFile = fs.statSync(full).isFile(); } catch (_) { isFile = false; } }
+      if (!isFile) {
         res.writeHead(404);
         return res.end('Not found');
       }

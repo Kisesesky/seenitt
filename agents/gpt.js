@@ -4,7 +4,7 @@
 //   item.completed { item: { type: 'agent_message', text } } → 답변
 //   turn.failed / error → 실패
 
-const { findBin, runCli, jsonLines, shortError } = require('../lib/cli');
+const { findBin, runCli, jsonLines, shortError, capArg } = require('../lib/cli');
 const { persona } = require('./persona');
 
 const NAME = 'GPT';
@@ -16,11 +16,16 @@ async function runOnce({ prompt, sessionId, cwd, images = [] }) {
   const common = ['--json', '--skip-git-repo-check'];
   // 사진은 --image=경로1,경로2 로 직접 넘긴다 (= 로 붙여야 뒤의 메시지를 사진 경로로 착각하지 않음)
   const img = images.length ? [`--image=${images.join(',')}`] : [];
-  const args = sessionId
-    ? ['exec', ...common, 'resume', sessionId, ...img, message]
-    : ['exec', ...common, ...img, message];
-
-  const { code, stdout, stderr } = await runCli({ bin: bin(), args, cwd, label: NAME });
+  // 대화 전체를 명령 인자로 넘기면 긴 방에서 E2BIG로 실패하고 ps에도 다 보여서, 표준입력으로 넘긴다 ("-" = stdin에서 읽기).
+  // 옛 Codex가 "-"를 모르면 한 번만 예전 방식(길이 상한)으로 다시 시도한다.
+  const argsFor = viaStdin => (sessionId
+    ? ['exec', ...common, 'resume', sessionId, ...img, viaStdin ? '-' : capArg(message)]
+    : ['exec', ...common, ...img, viaStdin ? '-' : capArg(message)]);
+  let run = await runCli({ bin: bin(), args: argsFor(true), cwd, input: message, label: NAME });
+  if (run.code !== 0 && !jsonLines(run.stdout).length && /stdin|unexpected argument|PROMPT/i.test(run.stderr)) {
+    run = await runCli({ bin: bin(), args: argsFor(false), cwd, label: NAME });
+  }
+  const { code, stdout, stderr } = run;
   const events = jsonLines(stdout);
   const started = events.find(e => e.type === 'thread.started');
   const replies = events

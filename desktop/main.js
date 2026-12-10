@@ -69,9 +69,14 @@ async function waitForServer(ms) {
 
 // start.command와 똑같이 로그인 셸로 켠다. 그래야 nvm의 node, claude·codex·agy를 찾는다.
 // (Finder에서 연 앱은 터미널의 PATH를 모른다)
-function startServer() {
+// server.js가 '다시 켜기'를 요청하면 코드 75로 꺼진다 (start.command처럼 바로 다시 켠다).
+// 1분 안에 3번 넘게 반복되면 무언가 고장난 것이라 멈추고 알린다.
+const RESTART_CODE = 75;
+let restartTimes = [];
+
+function startServer({ append = false } = {}) {
   fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
-  const log = fs.openSync(LOG_FILE, 'w');
+  const log = fs.openSync(LOG_FILE, append ? 'a' : 'w');
   const script = [
     '[ -f "$HOME/.zshrc" ] && source "$HOME/.zshrc" >/dev/null 2>&1',
     'export NVM_DIR="$HOME/.nvm"',
@@ -83,8 +88,25 @@ function startServer() {
     env: { ...process.env, PORT: String(PORT) },
     stdio: ['ignore', log, log],
   });
+  const me = server;
   server.on('exit', code => {
-    server = null;
+    if (server === me) server = null;
+    if (!quitting && code === RESTART_CODE && !server) {
+      const now = Date.now();
+      restartTimes = restartTimes.filter(t => now - t < 60000);
+      restartTimes.push(now);
+      if (restartTimes.length <= 3) {
+        startServer({ append: true });
+        waitForServer(20000).then(ok => { if (ok && win) win.loadURL(URL); updateTrayMenu(); });
+        return;
+      }
+      restartTimes = [];
+      dialog.showMessageBox({
+        type: 'error',
+        message: '서버가 1분 안에 여러 번 다시 켜져서 멈췄어요.',
+        detail: `기록 파일에서 이유를 확인한 뒤 메뉴의 '서버 켜기'를 눌러 주세요.\n${LOG_FILE}`,
+      });
+    }
     if (!quitting) {
       updateTrayMenu();
       tray && tray.setToolTip(`SeenIt — 서버가 꺼졌어요 (코드 ${code})`);

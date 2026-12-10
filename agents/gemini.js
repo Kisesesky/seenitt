@@ -5,7 +5,7 @@
 // 그래서 먼저 그냥 실행해 보고, 출력이 비면 가짜 터미널(파이썬 pty) 안에서 한 번 더 실행한다.
 // 처음부터 가짜 터미널로 실행하려면 AGY_USE_PTY=1, 절대 쓰지 않으려면 AGY_USE_PTY=0.
 
-const { findBin, runCli, jsonLines, shortError } = require('../lib/cli');
+const { findBin, runCli, jsonLines, shortError, capArg } = require('../lib/cli');
 const { persona } = require('./persona');
 
 const NAME = '안티그래비티'; // 맥의 안티그래비티(agy) — 코드 작성·파일 작업까지 하는 에이전트. 제미나이는 친구 초대로 따로 들어온다
@@ -24,7 +24,8 @@ function parse(stdout) {
 
 async function runOnce({ prompt, sessionId, cwd }) {
   const message = sessionId ? prompt : `${persona(NAME)}\n\n${prompt}`;
-  const args = ['-p', message, '--output-format', 'json'];
+  // agy가 표준입력으로 프롬프트를 받는지 확인되지 않아 인자로 넘기되, 길이 상한을 둔다 (긴 방에서 E2BIG 방지)
+  const args = ['-p', capArg(message), '--output-format', 'json'];
   if (sessionId) args.push('--conversation', sessionId);
 
   let last = null;
