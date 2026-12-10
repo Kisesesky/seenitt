@@ -166,7 +166,7 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
   const who = cont ? '' : `<div class="who"><b style="color:${me ? 'var(--text)' : colorOf(m.author)}">${esc(nameOf(m.author))}</b>${me ? ownerBadge() : teamBadge(m.author)}${err ? '<span class="err-tag">오류</span>' : ''}<span class="ts">${dayTime(m.at)}</span>${m.pasted ? '<span class="ts" title="방 주인이 대신 붙여넣은 글">· 붙여넣음</span>' : ''}${m.editedAt ? `<span class="ts" title="${esc(dayTime(m.editedAt))}에 고침">· 수정됨</span>` : ''}${(room.pins || []).includes(m.id) ? `<span class="pinned-tag">${ICON.pin}고정됨</span>` : ''}</div>`;
   const tint = err ? 'var(--error)' : me ? 'var(--accent)' : colorOf(m.author);
   return `<div class="msg${me ? ' mine' : ''}${err ? ' error' : ''}${grp}" data-mid="${m.id}" style="--tint:${tint}">${actions}<div class="gutter">${gutter}</div>
-    <div class="msg-body">${who}${body}${extras}</div></div>`;
+    <div class="msg-body">${who}${routeChip(m)}${body}${extras}</div></div>`;
 }
 
 // 승인 요청: AI 글에 "[승인 요청] 내용" 줄이 있으면 승인/거절 버튼을 보여 준다. (server.js APPROVAL과 같은 규칙)
@@ -258,7 +258,7 @@ function isLong(text, author) { return author !== 'me' && (text.length > LONG_CH
 let logKey = '';
 function renderLog() {
   const readers = readersByMessage();
-  const key = JSON.stringify([room.messages.map(m => [m.id, m.deleted, m.reactions, m.saved, m.approval, m.editedAt, m.docNo, m.votes]), room.pinned, room.pins, room.me, readers, [...expanded], room.guests.map(g => g.look), room.agents.map(a => a.look),
+  const key = JSON.stringify([room.messages.map(m => [m.id, m.deleted, m.reactions, m.saved, m.approval, m.editedAt, m.docNo, m.votes, m.route]), room.pinned, room.pins, room.me, readers, [...expanded], room.guests.map(g => g.look), room.agents.map(a => a.look),
     room.messages.some(m => /\[마감\s*\d/.test(m.text || '')) ? Math.floor(Date.now() / 60000) : 0]); // 마감 글이 있으면 1분마다 다시 그림
   if (key === logKey) return;
   const first = logKey === '';
@@ -301,4 +301,13 @@ function pollHtml(m, poll) {
       <span class="poll-who">${r.who.map(id => id === 'me' ? myAvatar() : charEl(id, null, nameOf(id))).join('')}<b>${r.who.length}</b></span>
     </button>`).join('')}
     <div class="poll-foot muted">${total}명 참여 · AI는 "[투표 #${noOf(m.id)}] 항목"으로 답해요</div></div>`;
+}
+
+// 대표님이 "!"로 정한 답할 곳: 글 위 작은 칩 (문서면 눌러서 열기)
+function routeChip(m) {
+  const r = m.route;
+  if (!r || m.deleted) return '';
+  const label = { chat: '대화창', comment: '댓글', doc: `문서${r.folder && r.folder !== '일반' ? ` · ${r.folder}` : ''}`, meeting: `회의${r.docNo ? ` D${r.docNo}` : ''}`, doccomment: `문서댓글 D${r.docNo}` }[r.kind] || '';
+  return r.docNo ? `<button type="button" class="route-chip" data-act="open-doc" data-id="${m.id}" data-no="${r.docNo}">→ ${esc(label)}</button>`
+    : `<span class="route-chip">→ ${esc(label)}</span>`;
 }

@@ -3,6 +3,7 @@ let docsOn = false;
 let docsData = null;
 let docsKey = '';
 let docsFilter = 'all';
+let docsFolder = ''; // '' = 모든 폴더
 let docsRoomsAt = 0;
 let openDocNo = null;
 function openDocs() {
@@ -54,18 +55,24 @@ function renderDocs() {
     const typing = $('dc-text') && $('dc-text').value.trim();
     if (cur && cur.updatedAt !== openDocAt && !typing) { openDocAt = cur.updatedAt; drawDoc(cur); }
   }
-  const key = JSON.stringify([d.docs.map(x => [x.no, x.status, x.stage, x.updatedAt, x.title, x.comments.length]), docsFilter, docsView, Math.floor(Date.now() / 60000)]);
+  const key = JSON.stringify([d.docs.map(x => [x.no, x.status, x.stage, x.updatedAt, x.title, x.comments.length, x.kind]), d.kinds, docsFilter, docsFolder, docsView, Math.floor(Date.now() / 60000)]);
   if (key === docsKey) return;
   docsKey = key;
   $('docs-views').querySelectorAll('[data-dv]').forEach(b => b.classList.toggle('on', b.dataset.dv === docsView));
-  const filters = [['all', '전체', d.docs.length], ['me', '내 확인 필요', mineN], ['dev', '개발요청', d.docs.filter(x => x.kind === '개발요청').length], ['report', '보고', d.docs.filter(x => x.kind === '보고').length]];
-  $('docs-filter').innerHTML = filters.map(([k, label, n]) => `<button type="button" data-df="${k}" class="${docsFilter === k ? 'on' : ''}">${label}${n ? `<b>${n}</b>` : ''}</button>`).join('');
-  const shown = d.docs.filter(x => docsFilter === 'all' || (docsFilter === 'me' && docNeedsMe(x)) || (docsFilter === 'dev' && x.kind === '개발요청') || (docsFilter === 'report' && x.kind === '보고'))
+  // 폴더: 왼쪽 목록(좁으면 위 칩). '내 확인 필요'는 폴더와 상관없이
+  if (docsFolder && !d.kinds.includes(docsFolder)) docsFolder = '';
+  const inFolder = d.docs.filter(x => !docsFolder || x.kind === docsFolder);
+  $('docs-folders').innerHTML = `<button type="button" class="df-item ${docsFolder ? '' : 'on'}" data-folder=""><span>전체</span><b>${d.docs.length}</b></button>`
+    + d.kinds.map(k => `<div class="df-row"><button type="button" class="df-item ${docsFolder === k ? 'on' : ''}" data-folder="${esc(k)}"><span>${esc(k)}</span><b>${d.docs.filter(x => x.kind === k).length || ''}</b></button>${k === '일반' ? '' : `<span class="df-tools"><button type="button" data-folder-rename="${esc(k)}" title="이름 바꾸기" aria-label="${esc(k)} 이름 바꾸기">${ICON.pen}</button><button type="button" data-folder-remove="${esc(k)}" title="지우기" aria-label="${esc(k)} 폴더 지우기">×</button></span>`}</div>`).join('')
+    + '<form class="df-add" id="df-add"><input id="df-add-name" maxlength="10" placeholder="+ 새 폴더" aria-label="새 폴더 이름"></form>';
+  const filters = [['all', docsFolder || '전체', inFolder.length], ['me', '내 확인 필요', mineN]];
+  $('docs-filter').innerHTML = filters.map(([k, label, n]) => `<button type="button" data-df="${k}" class="${docsFilter === k ? 'on' : ''}">${esc(label)}${n ? `<b>${n}</b>` : ''}</button>`).join('');
+  const shown = (docsFilter === 'me' ? d.docs.filter(docNeedsMe) : inFolder)
     .sort((a, b) => (docNeedsMe(b) - docNeedsMe(a)) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   $('dtable').hidden = docsView !== 'table';
   $('board').hidden = docsView !== 'board';
   if (docsView === 'table') {
-    $('dtable').innerHTML = `<div class="drow head"><span>제목</span><span>상태</span><span>결재</span><span>작성</span><span>담당</span><span>종류</span><span>수정</span></div>`
+    $('dtable').innerHTML = `<div class="drow head"><span>제목</span><span>상태</span><span>결재</span><span>작성</span><span>담당</span><span>폴더</span><span>수정</span></div>`
       + shown.map(x => `<button type="button" class="drow ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
         <span class="dt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/></svg><span class="dt-title">${esc(x.title)}</span> <small>D${x.no}</small>${x.deleteRequest ? '<span class="st del-tag">삭제 요청</span>' : ''}</span>
         <span>${stPill(x.status)}</span><span class="dm">${esc(stageText(x))}</span>
@@ -198,7 +205,7 @@ function drawDoc(x) {
     <dt>결재</dt><dd>${ed ? routePicker(x.route) : chainHtml(x)}</dd>
     <dt>작성</dt><dd>${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}${x.author === 'me' ? ownerBadge() : ''}</dd>
     <dt>담당</dt><dd>${ed ? `<select id="df-assignee">${memberOptions(x.assignee || (x.author !== 'me' ? x.author : null))}</select>` : (x.assigneeName ? `${whoIcon(x.assignee, x.assigneeName)} ${esc(x.assigneeName)}${crownIf(x.assignee)}` : x.author !== 'me' ? `${whoIcon(x.author, x.authorName)} ${esc(x.authorName)}` : '<span class="muted">비어 있음</span>')}</dd>
-    <dt>종류</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
+    <dt>폴더</dt><dd>${ed ? `<select id="df-kind">${docsData.kinds.map(k => `<option ${k === x.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : `<span class="st">${esc(x.kind)}</span>`}</dd>
     ${x.source ? `<dt>원글</dt><dd><button type="button" class="doc-link" data-dact="source">#${x.source.no} 대화 글로 가기</button></dd>` : ''}
     ${x.team ? `<dt>팀</dt><dd><span class="st">${esc(x.team)}</span></dd>` : ''}
     ${x.roomName ? `<dt>방</dt><dd>${esc(x.roomName)}</dd>` : ''}
@@ -234,7 +241,7 @@ function newDoc() {
     <input class="ptitle" id="df-title" placeholder="제목 없음">
     <dl class="props">
       <dt>담당</dt><dd><select id="df-assignee">${memberOptions(null)}</select></dd>
-      <dt>종류</dt><dd><select id="df-kind">${docsData.kinds.map(k => `<option>${k}</option>`).join('')}</select></dd>
+      <dt>폴더</dt><dd><select id="df-kind">${docsData.kinds.map(k => `<option>${k}</option>`).join('')}</select></dd>
       <dt>결재</dt><dd>${routePicker(null)}</dd>
     </dl><hr>
     <textarea class="pedit" id="df-body" placeholder="내용이나 지시를 써요. 담당 AI를 고르면 이걸 지시로 보고 문서를 써서 결재로 올려요."></textarea>`;
@@ -633,3 +640,43 @@ function changesModal(no) {
   reasonModal({ title: `D${no} 수정 요청`, lead: '문서가 담당자에게 돌아가고, 적은 내용이 담당자에게 전달돼요.',
     placeholder: '무엇을 고쳐야 하는지 (꼭 적어 주세요)', okLabel: '수정 요청', okClass: 'primary', act: { no, name: 'changes' }, done: '수정을 요청했어요' });
 }
+
+// 폴더 고르기·추가·이름 바꾸기·지우기 (대표만. AI는 폴더를 못 만든다)
+async function folderOp(body, okMsg) {
+  const res = await postJson('/api/docs/folders', body);
+  if (res.error) { toast(res.error, true); return false; }
+  toast(okMsg); docsKey = ''; hashDocs.at = 0; refresh();
+  return true;
+}
+$('docs-folders').addEventListener('click', e => {
+  const f = e.target.closest('[data-folder]');
+  if (f) { docsFolder = f.dataset.folder; docsFilter = 'all'; docsKey = ''; return renderDocs(); }
+  const rn = e.target.closest('[data-folder-rename]');
+  if (rn) {
+    const from = rn.dataset.folderRename;
+    const row = rn.closest('.df-row');
+    row.innerHTML = `<input class="df-rename" value="${esc(from)}" maxlength="10" aria-label="새 폴더 이름">`;
+    const inp = row.querySelector('input');
+    inp.focus(); inp.select();
+    inp.addEventListener('keydown', async ev => {
+      if (ev.key === 'Escape') { docsKey = ''; return renderDocs(); }
+      if (ev.key !== 'Enter' || ev.isComposing) return;
+      const to = inp.value.trim();
+      if (!to || to === from) { docsKey = ''; return renderDocs(); }
+      if (await folderOp({ op: 'rename', name: from, to }, `${from} → ${to}`) && docsFolder === from) docsFolder = to;
+    });
+    inp.addEventListener('blur', () => { docsKey = ''; setTimeout(renderDocs, 150); });
+    return;
+  }
+  const rm = e.target.closest('[data-folder-remove]');
+  if (rm) {
+    const name = rm.dataset.folderRemove;
+    if (rm.dataset.sure !== '1') { rm.dataset.sure = '1'; rm.textContent = '지우기?'; return; }
+    folderOp({ op: 'remove', name }, `${name} 폴더를 지웠어요. 들어 있던 문서는 '일반'으로 옮겼어요`);
+  }
+});
+$('docs-folders').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('df-add-name').value.trim();
+  if (name) folderOp({ op: 'add', name }, `${name} 폴더를 만들었어요`);
+});

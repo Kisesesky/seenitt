@@ -48,9 +48,12 @@ function resolveCalls(text) {
 function drawCallHint(input, hint) {
   if (!room) return;
   const r = resolveCalls(input.value);
-  hint.hidden = !r.grouped && !r.unknown.length;
-  hint.classList.toggle('bad', !!r.unknown.length);
+  const bang = input.id === 'input' ? bangOf(input.value) : null;
+  hint.hidden = !r.grouped && !r.unknown.length && !bang;
+  hint.classList.toggle('bad', !!r.unknown.length || !!(bang && bang.unknown));
   hint.textContent = r.unknown.length ? `${r.unknown.join(', ')}: 없는 이름이에요. 보내기 전에 고쳐 주세요.`
+    : bang && bang.unknown ? `${bang.unknown}: 모르는 명령이에요. 이대로 보내면 보통 글로 올라가요.`
+    : bang ? `답할 곳 ${bang.label}${r.grouped ? ` · 받는 사람 ${r.to.length}명: ${r.to.map(id => nameOf(id)).join(', ')}` : ''}`
     : `받는 사람 ${r.to.length}명: ${r.to.map(id => nameOf(id)).join(', ')}`;
 }
 
@@ -65,11 +68,38 @@ const COMMANDS = [
   { name: '승인', fill: '/승인 ', sub: '[승인 요청] 줄로 올리기 · /승인 내용' },
   { name: '투표', fill: '/투표 ', sub: '버튼 투표 · /투표 짜장 짬뽕 또는 /투표 점심? | 짜장 | 짬뽕' },
 ];
+// "!" 답할 곳 (서버 lib/routes.js와 같은 규칙). 글 맨 앞, 뒤에 공백·줄끝일 때만
+const BANG_BASE = [
+  { name: '!대화창', sub: 'AI가 대화창에 새 글로 답해요' },
+  { name: '!댓글', sub: 'AI가 이 글의 댓글로 답해요' },
+  { name: '!문서', sub: 'AI가 문서로 써요 (3줄 넘는 답) · !문서:폴더 로 폴더 지정' },
+  { name: '!회의', sub: '회의 문서를 하나 열고, 모두의 답을 그 문서 댓글로 모아요' },
+  { name: '!문서댓글 D', sub: '정한 문서의 문서 댓글로 답해요 · 예: !문서댓글 D21' },
+];
+function folderList() { return hashDocs.kinds || ['회의', '기획', '디자인', '코드', '보고', '개발요청', '일반']; }
+function bangOf(text) {
+  const m = String(text || '').match(/^!([^\s!][^\s]*)(?=\s|$)/);
+  if (!m) return null;
+  const tok = m[1], rest = text.slice(m[0].length);
+  if (tok === '대화창') return { label: '→ 대화창' };
+  if (tok === '댓글') return { label: '→ 댓글' };
+  if (tok === '문서댓글') { const d = rest.match(/^\s+D?(\d{1,5})(?=\s|$)/i); return d ? { label: `→ 문서댓글 D${d[1]}` } : { unknown: '!문서댓글 (문서 번호를 적어 주세요)' }; }
+  const f = tok === '문서' ? '일반' : /^문서[:：]/.test(tok) ? tok.slice(3) : tok;
+  if (f === '회의') return { label: '→ 회의 문서' };
+  if (folderList().includes(f) && (tok === '문서' || f !== '일반')) return { label: `→ 문서${f !== '일반' ? ` (${f})` : ''}` };
+  return { unknown: `!${tok}` };
+}
+function bangCandidates(q) {
+  const folders = folderList().filter(f => f !== '일반' && f !== '회의').map(f => ({ name: `!${f}`, sub: `문서로 · ${f} 폴더` }));
+  const docsN = hashDocs.list.slice(0, 8).map(d => ({ name: `!문서댓글 D${d.no}`, sub: `${d.title} 문서 댓글로` }));
+  return [...BANG_BASE, ...folders, ...docsN].filter(c => !q || c.name.slice(1).startsWith(q)).slice(0, 20)
+    .map(c => ({ ...c, kind: 'bang', mark: '!', fill: c.name.endsWith(' D') ? c.name : c.name + ' ' }));
+}
 let hashDocs = { at: 0, list: [] };
 async function loadHashDocs() {
   if (Date.now() - hashDocs.at < 60000) return false;
   hashDocs.at = Date.now();
-  try { const d = await (await fetch('/api/docs')).json(); hashDocs.list = (d.docs || []).slice().sort((a, b) => b.no - a.no).slice(0, 30); } catch (_) {}
+  try { const d = await (await fetch('/api/docs')).json(); hashDocs.list = (d.docs || []).slice().sort((a, b) => b.no - a.no).slice(0, 30); hashDocs.kinds = d.kinds; } catch (_) {}
   return true;
 }
 // `#` 목록: 최근 글 번호 + 문서 번호
@@ -219,9 +249,14 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
     const before = input.value.slice(0, caret);
     let items, start;
     const cm = before.match(/^\/([^\s/]*)$/); // 명령: 글 맨 앞에서만
+    const bm = input.id === 'input' && before.match(/^!([^\s!]*(?: D?\d*)?)$/); // ! 답할 곳: 글 맨 앞에서만
     const hm = before.match(/(^|\s)#([^\s#]*)$/);
     const m = before.match(/(^|\s)@([^\s@]*)$/);
-    if (cm) {
+    if (bm) {
+      loadHashDocs().then(got => { if (got && pop.open && pop.kind === 'bang') update(); });
+      items = bangCandidates(bm[1]);
+      start = 0;
+    } else if (cm) {
       const q = cm[1];
       items = COMMANDS.filter(c => !q || c.name.startsWith(q)).map(c => ({ ...c, kind: 'cmd', mark: '/', name: '/' + c.name }));
       start = 0;
@@ -235,14 +270,14 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
       start = caret - m[2].length - 1;
     } else return close();
     if (!items.length) return close();
-    Object.assign(pop, { open: true, items, start, end: caret, kind: cm ? 'cmd' : hm ? 'hash' : 'at' });
+    Object.assign(pop, { open: true, items, start, end: caret, kind: bm ? 'bang' : cm ? 'cmd' : hm ? 'hash' : 'at' });
     pop.index = Math.min(pop.index, items.length - 1);
     draw();
   };
   const pick = i => {
     const c = pop.items[i];
     if (!c) return;
-    const tag = c.kind === 'cmd' ? c.fill : c.kind === 'hash' ? c.ins + ' ' : '@' + c.name + ' ';
+    const tag = c.kind === 'cmd' || c.kind === 'bang' ? c.fill : c.kind === 'hash' ? c.ins + ' ' : '@' + c.name + ' ';
     input.value = input.value.slice(0, pop.start) + tag + input.value.slice(pop.end);
     const pos = pop.start + tag.length;
     input.focus();

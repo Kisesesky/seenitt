@@ -1494,3 +1494,41 @@ header .faces { flex: none; }
 .decide.rejected { background: var(--soft); }
 .reason-text { width: 100%; min-height: 96px; resize: vertical; overflow-y: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); font: inherit; font-size: var(--fs-sm); }
 .danger-btn:disabled { opacity: .45; cursor: default; }
+
+/* "!" 답할 곳 칩 */
+.route-chip { display: inline-flex; align-items: center; margin: 0 0 4px; padding: 1px 8px; border: 0; border-radius: var(--r-full);
+  background: var(--accent-soft); color: var(--accent-text); font: inherit; font-size: var(--fs-xs); font-weight: 600; width: fit-content; }
+button.route-chip { cursor: pointer; }
+button.route-chip:hover { background: var(--accent); color: var(--on-accent); }
+.msg-body > .route-chip { display: flex; }
+
+/* 문서함 폴더: 넓으면 왼쪽 목록, 좁으면 위쪽 칩 */
+#docs-list { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+#docs-list[hidden] { display: none; }
+.docs-main { min-width: 0; }
+.docs-folders { display: grid; gap: 2px; position: sticky; top: var(--sp-3); }
+.df-row { position: relative; }
+.df-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; padding: 6px 10px; border: 0; border-radius: var(--r-md);
+  background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.df-item b { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.df-item:hover { background: var(--soft); }
+.df-item.on { background: var(--soft); font-weight: 700; }
+.df-item.on b { color: var(--accent-text); }
+.df-tools { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: none; gap: 0; background: var(--soft); border-radius: var(--r-full); }
+.df-row:hover .df-tools, .df-row:focus-within .df-tools { display: inline-flex; }
+.df-row:hover .df-item b { visibility: hidden; }
+.df-tools button { border: 0; background: none; color: var(--muted); width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: var(--r-full); cursor: pointer; font: inherit; }
+.df-tools button[data-sure="1"] { width: auto; padding: 0 6px; color: var(--error); font-size: var(--fs-xs); }
+.df-tools button:hover { color: var(--text); background: var(--panel); }
+.df-tools svg { width: 13px; height: 13px; }
+.df-add input, .df-rename { width: 100%; padding: 5px 10px; font-size: var(--fs-sm); border-radius: var(--r-md); }
+.df-add { margin-top: var(--sp-1); }
+@media (max-width: 900px) {
+  #docs-list { grid-template-columns: 1fr; gap: var(--sp-2); }
+  .docs-folders { position: static; display: flex; gap: var(--sp-1); overflow-x: auto; padding-bottom: 2px; }
+  .df-row, .df-item { width: auto; flex: none; }
+  .df-item { border-radius: var(--r-full); background: var(--soft); padding: 5px 12px; }
+  .df-item.on { background: var(--accent-soft); }
+  .df-tools, .df-add { display: none !important; }
+  .df-row:hover .df-item b { visibility: visible; }
+}

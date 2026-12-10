@@ -12,8 +12,9 @@ const cli = require('./lib/cli');
 const limits = require('./lib/limits');
 const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
+const routes = require('./lib/routes');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 14; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 15; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -129,8 +130,18 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
   const noOf = m => room.messages.indexOf(m) + 1;
   const replyOf = m => (m.parent ? noOf(room.messages.find(x => x.id === m.parent)) : null);
 
-  const parts = splitComments(text);
+  let parts = splitComments(text);
   if (!parts.length) return { ok: false, error: '내용이 비어 있어요' };
+  // 대표님이 "!"로 답할 곳을 정한 글에 대한 답이면 그곳으로 옮긴다 (번호를 지정해 단 댓글은 그대로)
+  if (!replyNo && !opts.pasted) {
+    const mineAt = room.messages.map(m => m.author).lastIndexOf(guestId);
+    const target = routeTarget(room, guestId, mineAt + 1);
+    if (target) {
+      parts = routeReply(roomId, guestId, parts, dc, target);
+      if (!parts.length) return { ok: true, routed: routes.routeLabel(target.msg.route), docs: dc.results };
+      text = parts.map(p => p.text).join('\n');
+    }
+  }
 
   // 중복 확인
   const recent = room.messages.slice(-200).filter(m => m.author === guestId && !m.deleted);
@@ -259,6 +270,9 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
     if (!history && !extra) { task.state = 'done'; task.endedAt = new Date().toISOString(); return false; }
     if (opts.parent) extra = [extra, threadNote(room, opts.parent)].filter(Boolean).join('\n');
     extra = [membersNote(room), docsNote(agentId), extra].filter(Boolean).join('\n');
+    // 대표님이 "!"로 답할 곳을 정한 글이 있으면 기본 규칙보다 먼저 알려 준다
+    const target = opts.parent ? null : routeTarget(room, agentId, room.seen[agentId] || 0);
+    if (target) extra = `[답할 곳 — 대표님 지정, 기본 규칙보다 우선] #${target.no} 대표님 글 ${routes.routeHint(target.msg.route, target.no)}\n${extra}`;
     if (agent.name !== agent.baseName) extra = `[호칭] 원래 이름은 ${agent.baseName}이고, 이 방에서는 "${agent.name}"(으)로 불려. @${agent.name}이나 @${agent.baseName}이 너를 부르는 거야.\n${extra}`;
     const memo = notes.memoryNote(room);
     if (memo) extra = [memo, extra].filter(Boolean).join('\n\n');
@@ -279,11 +293,9 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
       // 답 속 [문서 …] 명령은 문서함에서 처리하고, 남은 글만 대화창에 올린다
       const dc = runDocCommands(roomId, agentId, text || '');
       if (dc.handled) text = dc.rest;
-      store.update(roomId, r => {
-        r.sessions[agentId] = sessionId || r.sessions[agentId] || null;
-        r.seen[agentId] = seenUntil;
-        (r.rulesVer = r.rulesVer || {})[agentId] = RULES_VERSION;
-        addUsage(r, agentId, usage);
+      let parts = null;
+      {
+        const r = store.getRoom(roomId);
         // "[댓글 #번호]"로 시작하는 부분은 그 글의 댓글로 나눠 올린다.
         // 단, 대화창에서 불렸고 내가 '댓글'로 달라고 하지 않았으면 대화창에 그대로 답한다
         // (AI가 알아서 옛 글에 댓글로 달아 답이 안 보이는 일을 막기 위해).
@@ -299,10 +311,19 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
           if (t.author !== 'me' && callsMe) return true;
           return /댓글/.test(t.text || '') && (t.author === 'me' || callsMe);
         };
-        const parts = splitComments(text || '')
+        parts = splitComments(text || '')
           .map(p => (p.reply && !commentOk && !asksComment(p.reply) ? { reply: null, text: p.text } : p))
           .filter(p => p.text.trim()); // 문서 명령만 있던 답은 빈 글로 올리지 않는다
-        if (!parts.length && !dc.handled) parts.push({ reply: null, text: '(빈 답변)' });
+        // 대표님이 "!"로 정한 곳으로 옮긴다 (문서·문서 댓글이면 대화창에 안 남음)
+        const before = parts.length;
+        parts = routeReply(roomId, agentId, parts, dc, target);
+        if (!parts.length && !dc.handled && !(target && before)) parts.push({ reply: null, text: '(빈 답변)' });
+      }
+      store.update(roomId, r => {
+        r.sessions[agentId] = sessionId || r.sessions[agentId] || null;
+        r.seen[agentId] = seenUntil;
+        (r.rulesVer = r.rulesVer || {})[agentId] = RULES_VERSION;
+        addUsage(r, agentId, usage);
         for (const p of parts) {
           const msg = store.newMessage(agentId, p.text);
           const root = p.reply ? rootOf(r, p.reply) : null;
@@ -386,16 +407,77 @@ async function runLead(roomId, text) {
   }
 }
 
+// ── "!" 답할 곳 ──
+// 이 AI가 지금 답해야 할 대표님 글 중 "!"로 답할 곳을 정한 글 (가장 최근 것). since: 이 AI가 마지막으로 본 글 수
+function routeTarget(room, authorId, since = 0) {
+  for (let i = room.messages.length - 1; i >= Math.max(0, since); i--) {
+    const m = room.messages[i];
+    if (m.author === authorId) return null; // 이미 그 뒤에 답했음
+    if (m.author !== 'me' || !m.route || m.parent || m.deleted) continue;
+    // @로 누군가를 불렀으면 불린 AI만 (안 불렀으면 누구나)
+    const t = m.text || '';
+    if (/@\S/.test(t)) {
+      const guest = room.guests.find(g => g.id === authorId);
+      const hit = guest ? new RegExp(`@(${guest.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|모두|all|everyone)(?![\\w가-힣])`, 'i').test(t)
+        : calledAgents(t, room).includes(authorId) || /@(모두|all|everyone)(?![\w가-힣])/i.test(t);
+      if (!hit) continue;
+    }
+    return { msg: m, no: i + 1 };
+  }
+  return null;
+}
+// 답(parts: [{reply, text}])을 대표님이 정한 곳으로 옮긴다. AI가 이미 그곳에 태그를 붙였으면 한 번 더 감싸지 않는다.
+// 문서·문서 댓글은 [문서 …] 명령으로 바꿔 문서함 흐름(알림·호출·결재)을 그대로 탄다.
+function routeReply(roomId, authorId, parts, dc, target) {
+  if (!target) return parts;
+  const r = target.msg.route;
+  const done = (dc && dc.results) || [];
+  const placed = done.some(x => x.ok !== false && (
+    (r.kind === 'doc' && (x.action === '작성' || x.action === '초안'))
+    || ((r.kind === 'meeting' || r.kind === 'doccomment') && x.action === '댓글' && x.no === r.docNo)));
+  const out = [];
+  for (const p of parts) {
+    const free = !p.reply || p.reply === target.no;
+    if (!free) { out.push(p); continue; }
+    if (r.kind === 'chat') { out.push({ reply: null, text: p.text }); continue; }
+    if (r.kind === 'comment') { out.push({ reply: target.no, text: p.text }); continue; }
+    if (placed) continue; // 이미 문서·문서 댓글로 남겼으면 대화창 덧말은 버린다
+    if (r.kind === 'doc') {
+      if (p.text.split('\n').filter(l => l.trim()).length <= 3) { out.push(p); continue; }
+      const res = runDocCommands(roomId, authorId, `[문서 작성] ${routes.cleanTitle(p.text)}\n${p.text}`, { folder: r.folder, source: target.msg.id });
+      const made = (res.results || []).find(x => x.ok !== false && x.no);
+      out.push({ reply: null, text: made ? `D${made.no} 올렸어요 (#${target.no})` : p.text });
+      continue;
+    }
+    // 회의·문서 댓글: 대화창에는 아무것도 안 남긴다
+    runDocCommands(roomId, authorId, `[문서 댓글 D${r.docNo}] ${p.text}`);
+  }
+  return out;
+}
+
 // 내가 쓴 메시지를 올리고, 부른 AI에게 말을 건다. (화면에서 보낼 때와 예약이 보낼 때 같이 씀)
 function postAsMe(roomId, text, parentId, attachments = []) {
   const room = store.getRoom(roomId);
   const parentMsg = parentId ? room.messages.find(m => m.id === parentId && !m.parent) : null;
+  // 글 맨 앞 "!댓글" "!문서:기획" "!회의" "!문서댓글 D21" → 답할 곳. 모르는 명령이면 보통 글로 올린다
+  let route = null;
+  const pr = !parentMsg && routes.parseRoute(text, docs.folders());
+  if (pr && pr.route && !(pr.route.kind === 'doccomment' && !docs.get(pr.route.docNo))) { route = pr.route; text = pr.rest; }
+  let msgId = null;
   store.update(roomId, r => {
     const msg = store.newMessage('me', text);
     if (parentMsg) msg.parent = parentMsg.id;
     if (attachments.length) msg.attachments = attachments;
+    if (route) msg.route = route;
     r.messages.push(msg);
+    msgId = msg.id;
   });
+  // !회의: 회의 문서를 하나 열고 모두의 답을 그 문서 댓글로 모은다
+  if (route && route.kind === 'meeting') {
+    const d = docs.create({ title: routes.cleanTitle(text), body: text, kind: routes.MEETING, author: 'me', authorName: nameOfAny('me'), room: roomId, source: msgId });
+    store.update(roomId, r => { const m = r.messages.find(x => x.id === msgId); if (m) m.route = { ...m.route, docNo: d.no }; });
+    systemNote(roomId, `회의 문서 D${d.no} "${d.title}"을(를) 열었어요. 답은 D${d.no} 문서 댓글로 모여요.`);
+  }
   if (parentMsg) {
     // 댓글: 부른 AI만 같은 스레드 안에서 답한다 (토론 모드여도 마찬가지).
     for (const agentId of calledAgents(text, room)) askAgent(roomId, agentId, '', { parent: parentMsg.id });
