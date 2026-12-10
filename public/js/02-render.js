@@ -19,8 +19,18 @@ function render(data) {
   renderToolbar();
   if (onMac) { renderPublic(); renderPhone(); }
 
-  const thinking = room.agents.filter(a => a.status === 'thinking').map(a => a.name);
-  $('typing').innerHTML = thinking.length ? `<span class="dots"><i></i><i></i><i></i></span>${esc(thinking.join(', '))} 답하는 중` : '';
+  const thinking = room.agents.filter(a => a.status === 'thinking');
+  const activeTasks = (room.tasks || []).filter(t => t.state === 'running' || t.state === 'waiting');
+  if (thinking.length || activeTasks.length) {
+    const names = [...new Set([...thinking.map(a => a.name), ...activeTasks.map(t => t.name)])];
+    const running = activeTasks.find(t => t.state === 'running') || activeTasks[0];
+    const since = running ? (running.startedAt || running.queuedAt || '') : '';
+    const what = running && running.what ? running.what.replace(/\s+/g, ' ').trim().slice(0, 48) : '';
+    const waitN = activeTasks.filter(t => t.state === 'waiting').length;
+    $('typing').innerHTML = `<div class="typing-pill"><span class="dots"><i></i><i></i><i></i></span><b>${esc(names.join(', '))}</b><span>작업 중</span>${since ? `<span class="typing-elapsed" data-since="${esc(since)}"></span>` : ''}${waitN ? `<span class="typing-wait">대기 ${waitN}</span>` : ''}${what ? `<span class="typing-what">${esc(what)}</span>` : ''}<button type="button" class="typing-work-btn" data-open-work>현황</button></div>`;
+  } else {
+    $('typing').innerHTML = '';
+  }
 
   renderRooms(room.rooms);
   drawUnreadBar();

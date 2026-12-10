@@ -24,6 +24,7 @@
     <div id="rail-rooms"></div>
     <button type="button" class="rail-btn add" id="rail-add" data-tip="새 방 만들기" aria-label="새 방 만들기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     <div class="rail-bottom">
+      <button type="button" class="rail-btn small" id="rail-notif" data-open-notif data-tip="알림 센터" aria-label="알림 센터"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="rdot" id="rail-notif-n" hidden></span></button>
       <button type="button" class="rail-btn small" id="rail-search" data-tip="빠른 이동 (⌘K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
       <button type="button" class="rail-btn small" id="rail-help" data-tip="도움말" aria-label="도움말"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg></button>
     </div>
@@ -45,6 +46,7 @@
     </div>
     <div id="rooms"></div>
     <div class="side-foot">
+      <button type="button" class="nav-row" id="notif-row" data-open-notif><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></i><span>알림 센터</span><b class="nav-n" id="notif-row-n"></b></button>
       <button type="button" class="nav-row" id="search-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></i><span>빠른 이동</span><kbd class="nav-kbd">⌘K</kbd></button>
       <button type="button" class="nav-row" id="side-help"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg></i><span>도움말</span></button>
     </div>
@@ -58,6 +60,7 @@
         <h2>받은 일</h2>
         <span class="app-sub muted" id="home-date"></span>
         <span class="grow"></span>
+        <button type="button" class="friends-toggle" id="home-notif-btn" data-open-notif title="알림 센터" aria-label="알림 센터"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="badge" id="home-notif-n" hidden></span></button>
         <button type="button" class="friends-toggle" id="home-search-btn" title="빠른 이동 (⌘K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
       </div>
       <div class="app-scroll">
@@ -350,9 +353,11 @@
           <button type="submit" class="danger-btn small">모두 지우기</button></form>
       </section>
       <section class="set-sec">
-        <div class="set-title">대화 내보내기</div>
-        <div class="row"><button type="button" class="ghost small" id="export-btn">이 방 대화를 파일로 저장 (.md)</button>
-          <span class="muted set-hint">댓글·할 일·기억까지 함께 저장돼요.</span></div>
+        <div class="set-title">대화 내보내기 · 전체 백업</div>
+        <div class="row"><button type="button" class="ghost small" id="export-btn">이 방 대화 저장 (.md)</button>
+          <button type="button" class="ghost small" id="backup-json-btn">전체 백업 (.json)</button>
+          <button type="button" class="ghost small" id="backup-md-btn">전체 내보내기 (.md)</button></div>
+        <div class="muted set-hint">전체 백업은 모든 채팅방·문서함·조직 설정을 한 파일로 내려받아요 (맥 전용).</div>
       </section>
       </div>
       <div class="set-cat" data-cat="view" hidden>
@@ -382,6 +387,10 @@
         <div class="row" id="web-notify"></div>
         <div class="row" id="notify-row"></div>
         <div class="muted" id="notify-detail"></div>
+      </section>
+      <section class="set-sec">
+        <div class="set-title">서버 · 접속 상태</div>
+        <div class="muted set-hint" id="ops-health">상태를 불러오는 중…</div>
       </section>
       </div>
       <div class="set-cat" data-cat="usage" hidden>
@@ -419,6 +428,8 @@
   <div id="sheet-scrim" aria-hidden="true"></div>
   <div id="menu" hidden></div>
   <div id="modal" hidden><div id="modal-box" role="dialog" aria-modal="true"></div></div>
+  <div id="ptr-pill" aria-live="polite" hidden></div>
+  <div id="notif-modal" hidden><div id="notif-box" role="dialog" aria-modal="true" aria-label="알림 센터"><div class="notif-head"><h4>알림 센터</h4><div class="notif-acts"><button type="button" class="ghost small" id="notif-read-all">모두 읽음</button><button type="button" class="ghost small" id="notif-close">닫기</button></div></div><div class="notif-list" id="notif-list"></div></div></div>
   <div id="palette" hidden><div id="palette-box" role="dialog" aria-modal="true" aria-label="빠른 이동"><div class="pal-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="palette-input" placeholder="방, 문서(D번호), 탭, 파일 빠른 이동…" autocomplete="off" spellcheck="false"><kbd class="pal-esc">ESC</kbd></div><div class="pal-list" id="palette-list"></div></div></div>
   <div id="toast" hidden></div>
 <script src="/js/01-core.js"></script>
@@ -438,5 +449,6 @@
 <script src="/js/13-code.js"></script>
 <script src="/js/16-menu.js"></script>
 <script src="/js/17-palette.js"></script>
+<script src="/js/18-ux.js"></script>
 </body>
 </html>

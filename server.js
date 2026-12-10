@@ -24,15 +24,17 @@ const notes = require('./lib/notes');
 const { MIME, applySecurityHeaders, sendJson, readBody } = require('./lib/http-util');
 const { createExternalServer } = require('./lib/external');
 
-const PORT = Number(process.env.PORT) || 4317;
-const EXT_PORT = Number(process.env.EXT_PORT) || 4318;
+const STARTED_AT = new Date().toISOString();
+const PORT = process.env.PORT !== undefined ? Number(process.env.PORT) : 4317;
+const EXT_PORT = process.env.EXT_PORT !== undefined ? Number(process.env.EXT_PORT) : 4318;
 const INVITE_DAYS = 30;
 // 모든 주소에서 듣지만, 들어온 요청은 lib/access.js 가 걸러낸다
 // (내 맥 + Tailscale로 들어온 내 휴대폰만 통과).
 const HOST = process.env.HOST || '0.0.0.0';
+const DATA_DIR = process.env.SEENIT_DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const WORK_DIR = path.join(__dirname, 'data', 'agent-work');
-const AVATAR_DIR = path.join(__dirname, 'data', 'avatars'); // 친구 사진
+const WORK_DIR = path.join(DATA_DIR, 'agent-work');
+const AVATAR_DIR = path.join(DATA_DIR, 'avatars'); // 친구 사진
 const UPLOAD_DIR = path.join(WORK_DIR, 'uploads'); // 대화에 올린 사진 (AI 작업 폴더 안이라 AI가 직접 열어 볼 수 있음)
 const INTERVALS = [1, 2, 3, 5, 10, 15, 30, 60]; // 외부 AI에게 부탁할 수 있는 확인 주기 (분)
 
@@ -242,6 +244,7 @@ const { allMembers, memberIds, ga, nameOfAny, announceDoc, docMentions, runDocCo
 const docsApi = require('./lib/docs-api')({ askAgent, docs, readBody, store, systemNote, nameOfAny, allMembers, announceDoc, docMentions, memberIds, ga, sendJson });
 const codeApi = require('./lib/code-api')({ access, codeConfig, github, store });
 const profileSearchApi = require('./lib/profile-search-api')({ store, docs, agents, access, AVATAR_DIR, SHAPES, COLORS, displayName, systemNote, roomView });
+const opsApi = require('./lib/ops-api')({ store, docs, access, tunnel, events, PORT, startedAt: STARTED_AT });
 const roomMessages = require('./lib/room-messages')({ APPROVAL, REACTIONS, UPLOAD_DIR, approvalText, crypto, displayName, docs, fs, memberNote, nameOfAny, path, postAsMe, readBody, roomDeltaView, roomStateRev, roomView, sendJson, status, store, systemNote });
 const roomAdmin = require('./lib/room-admin')({ APP_KEYS, AVATAR_DIR, EXT_PORT, INTERVALS, INVITE_DAYS, access, askAgent, cleanLook, cli, crypto, debates, displayName, fs, memberNote, members, notes, onGuestMessage, path, readBody, roomView, roomsSummary, sendJson, store, systemNote, tasks, tunnel });
 
@@ -956,7 +959,7 @@ function roomView(room, req) {
   };
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   // 공통 보안 응답 헤더 (인라인 스크립트 실행 차단·클릭재킹·MIME 스니핑 방지)
   applySecurityHeaders(res);
 
@@ -1023,6 +1026,9 @@ const server = http.createServer(async (req, res) => {
 
     // ── '코드' 탭 API → lib/code-api.js ──
     if (await codeApi(req, res, url)) return;
+
+    // ── 운영 상태 진단 · 전체 백업 API → lib/ops-api.js ──
+    if (await opsApi(req, res, url)) return;
 
     // ── 전역 검색 · 프로필 · AI 호칭 API → lib/profile-search-api.js ──
     if (await profileSearchApi(req, res, url)) return;
@@ -1120,18 +1126,35 @@ const server = http.createServer(async (req, res) => {
     if (!err.status) console.error(err);
     sendJson(res, err.status || 500, { error: err.message });
   }
-});
+}
 
-server.listen(PORT, HOST, async () => {
-  console.log(`\nSeenIt이 켜졌어요 → http://127.0.0.1:${PORT}`);
-  const phone = access.info(PORT);
-  if (phone.on && phone.urls.length) console.log(`  휴대폰 주소: ${phone.urls.join(', ')}`);
-  for (const a of await agents.checkAll()) {
-    console.log(`  ${a.name}: ${a.ok ? '연결됨' : '연결 안 됨'} — ${a.detail}`);
+const server = http.createServer(handleRequest);
+
+function startServers() {
+  server.listen(PORT, HOST, async () => {
+    const boundPort = server.address().port;
+    console.log(`\nSeenIt이 켜졌어요 → http://127.0.0.1:${boundPort}`);
+    const phone = access.info(boundPort);
+    if (phone.on && phone.urls.length) console.log(`  휴대폰 주소: ${phone.urls.join(', ')}`);
+    if (!process.env.SEENIT_SKIP_AGENT_CHECK) {
+      for (const a of await agents.checkAll()) {
+        console.log(`  ${a.name}: ${a.ok ? '연결됨' : '연결 안 됨'} — ${a.detail}`);
+      }
+    }
+    keepAwake();
+    console.log('\n이 창을 닫으면 단톡방도 꺼져요.\n');
+  });
+
+  // 예약: 때가 되면 내가 쓴 것처럼 메시지를 보낸다.
+  notes.startScheduler((roomId, text) => postAsMe(roomId, text));
+
+  // 외부 AI 전용 서버: 내 맥 안에서만 열고, 공개는 터널이 맡는다.
+  if (!process.env.SEENIT_NO_EXTERNAL) {
+    externalServer.listen(EXT_PORT, '127.0.0.1', () => {
+      if (store.getSettings().publicOn) tunnel.start(EXT_PORT);
+    });
   }
-  keepAwake();
-  console.log('\n이 창을 닫으면 단톡방도 꺼져요.\n');
-});
+}
 
 // 맥이 저절로 잠들지 않게 한다 (화면 잠금·화면 꺼짐은 괜찮음). 서버가 꺼지면 같이 풀린다.
 // 맥북 뚜껑을 닫으면 맥 자체가 잠들어서 이걸로는 막을 수 없다.
@@ -1145,13 +1168,7 @@ function keepAwake() {
   } catch (_) {}
 }
 
-// 예약: 때가 되면 내가 쓴 것처럼 메시지를 보낸다.
-notes.startScheduler((roomId, text) => postAsMe(roomId, text));
-
-// 외부 AI 전용 서버: 내 맥 안에서만 열고, 공개는 터널이 맡는다.
-externalServer.listen(EXT_PORT, '127.0.0.1', () => {
-  if (store.getSettings().publicOn) tunnel.start(EXT_PORT);
-});
+if (require.main === module) startServers();
 
 // 이미 다른 단톡방이 켜져 있으면 둘이 같은 파일을 따로 고쳐서 대화가 꼬인다 → 바로 끈다.
 function onListenError(port) {
@@ -1171,7 +1188,7 @@ server.on('error', onListenError(PORT));
 externalServer.on('error', onListenError(EXT_PORT));
 
 // 꺼져 있던 시간 알리기: 1분마다 살아 있음을 적어 두고, 켤 때 15분 넘게 비어 있었으면 모든 방에 남긴다.
-const ALIVE_FILE = path.join(__dirname, 'data', 'alive.json');
+const ALIVE_FILE = path.join(DATA_DIR, 'alive.json');
 (() => {
   try {
     const last = JSON.parse(fs.readFileSync(ALIVE_FILE, 'utf8')).at;
@@ -1238,7 +1255,7 @@ setInterval(checkDeadlines, 20000).unref();
 
 // 다시 켜기 요청: data/restart-request 파일이 생기면 서버를 껐다가 start.command가 다시 켠다 (종료 코드 75).
 // AI가 답하는 중이면 끝날 때까지 기다린다 (최대 3분).
-const RESTART_FILE = path.join(__dirname, 'data', 'restart-request');
+const RESTART_FILE = path.join(DATA_DIR, 'restart-request');
 let restartSince = 0;
 setInterval(() => {
   if (!fs.existsSync(RESTART_FILE)) { restartSince = 0; return; }
@@ -1259,6 +1276,10 @@ function shutdown() {
   try { tunnel.stop(); } catch (_) {}
   process.exit(0);
 }
-process.on('SIGINT', shutdown);
-process.on('SIGHUP', shutdown); // 터미널 창을 닫을 때
-process.on('SIGTERM', shutdown);
+if (require.main === module) {
+  process.on('SIGINT', shutdown);
+  process.on('SIGHUP', shutdown); // 터미널 창을 닫을 때
+  process.on('SIGTERM', shutdown);
+}
+
+module.exports = { handleRequest, server, startServers };

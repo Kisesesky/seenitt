@@ -2047,10 +2047,64 @@ main { position: relative; }
   #scroll-bottom { right: 14px; bottom: calc(128px + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
   body.kbd-open #scroll-bottom { bottom: calc(74px + env(safe-area-inset-bottom)); }
   body.kbd-open #toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
+  #notif-modal { align-items: flex-end; padding: 0; }
+  #notif-box { width: 100%; max-width: none; max-height: 78dvh; border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: max(14px, env(safe-area-inset-bottom)); animation: sheet-up .16s cubic-bezier(.16, 1, .3, 1); }
 }
+
+/* AI 실시간 작업 진행 바 · Pull-to-Refresh · 통합 알림 센터 */
+.typing-pill {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  padding: 5px 10px; border-radius: var(--r-full);
+  background: var(--surface-2); border: 1px solid var(--line);
+  font-size: var(--fs-xs); color: var(--text);
+}
+.typing-elapsed { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+.typing-wait { padding: 1px 6px; border-radius: var(--r-full); background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.typing-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; color: var(--muted); }
+.typing-work-btn {
+  padding: 2px 8px; border-radius: var(--r-full); border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); font-size: var(--fs-xs); cursor: pointer;
+}
+.typing-work-btn:hover { background: var(--hover); }
+
+#ptr-pill {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 60; padding: 6px 14px; border-radius: var(--r-full);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
+  font-size: var(--fs-xs); font-weight: 600; color: var(--text); pointer-events: none;
+}
+
+#notif-modal {
+  position: fixed; inset: 0; z-index: 55; background: var(--scrim);
+  display: flex; align-items: flex-start; justify-content: flex-end; padding: 56px 18px 18px;
+}
+#notif-modal[hidden] { display: none; }
+#notif-box {
+  width: 380px; max-width: calc(100vw - 24px); max-height: 72vh;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-modal); display: flex; flex-direction: column; overflow: hidden;
+}
+.notif-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.notif-head h4 { margin: 0; font-size: var(--fs-md); }
+.notif-acts { display: flex; gap: 6px; }
+.notif-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.notif-empty { padding: 28px 14px; text-align: center; font-size: var(--fs-sm); line-height: 1.5; }
+.notif-item {
+  width: 100%; text-align: left; padding: 10px 12px; border-radius: var(--r-md);
+  border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  display: flex; flex-direction: column; gap: 4px; cursor: pointer;
+}
+.notif-item:hover { background: var(--hover); }
+.notif-item.is-new { border-color: var(--accent); background: var(--surface-2); }
+.notif-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.notif-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: var(--r-full); background: var(--surface-2); color: var(--accent); }
+.notif-tag.work { color: var(--error); }
+.notif-title { font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-sub { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 @media (prefers-reduced-motion: reduce) {
   #plus-menu, #emoji-pop, .mention-pop, #pins-pop, #menu, .head-menu,
-  #modal, #invite-modal, #settings-modal, #palette, #palette-box, #scrim, #sheet-scrim, #modal-box, .invite-box, #settings-box,
+  #modal, #invite-modal, #settings-modal, #palette, #palette-box, #notif-box, #scrim, #sheet-scrim, #modal-box, .invite-box, #settings-box,
   #toast, #scroll-bottom, body.thread-open .thread-side, body.notes-open .notes-side { animation: none; }
   .msg { transition: none; }
 }
