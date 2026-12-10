@@ -228,7 +228,7 @@ function renderCalls() {
   $('calls-bar').hidden = !list.length;
   if (!list.length) return;
   const first = list[0];
-  $('calls-bar').innerHTML = `<b>안 읽은 호출 ${list.length}</b><span class="who">${esc(nameOf(first.author))}: ${esc((first.text || '').replace(/\s+/g, ' ').slice(0, 60))}</span>
+  $('calls-bar').innerHTML = `<b>안 읽은 호출 ${list.length}</b><span class="who">${esc(nameOf(first.author))}: ${esc(plainText(first.text).slice(0, 60))}</span>
     <button type="button" class="go" data-call="next">다음 보기</button><button type="button" data-call="all">모두 확인</button>`;
 }
 async function markCalls(ids) {

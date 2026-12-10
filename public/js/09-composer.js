@@ -88,7 +88,7 @@ const BANG_BASE = [
   { name: '!회의', sub: '회의 문서를 하나 열고, 모두의 답을 그 문서 댓글로 모아요' },
   { name: '!문서댓글 D', sub: '정한 문서의 문서 댓글로 답해요 · 예: !문서댓글 D21' },
 ];
-function folderList() { return hashDocs.kinds || ['회의', '기획', '디자인', '코드', '보고', '개발요청', '일반']; }
+function folderList() { return hashDocs.kinds || ['회의', '기획', '디자인', '개발', '보고', '개발요청', '일반']; }
 const meetingName = () => hashDocs.meeting || '회의';
 function maskCode(s) {
   return s.replace(/```[\s\S]*?(?:```|$)/g, x => x.replace(/[^\n]/g, ' '))
@@ -519,17 +519,31 @@ async function refresh() {
       // 왼쪽 방 목록은 가끔만 새로 받는다
       if (!roomsList.length || Date.now() - docsRoomsAt > 10000) {
         docsRoomsAt = Date.now();
-        const h = await fetch('/api/home').then(r => r.json()).catch(() => null);
-        if (h && h.rooms) renderRooms(h.rooms);
+        const hq = homeRev && roomsList.length ? `?since=${encodeURIComponent(homeRev)}` : '';
+        const h = await fetch('/api/home' + hq).then(r => r.json()).catch(() => null);
+        if (h && !h.same) {
+          if (h.rev) homeRev = String(h.rev);
+          if (h.rooms) renderRooms(h.rooms);
+        }
       } else renderRooms(roomsList);
       return;
     }
     if (homeOn) {
-      const res = await fetch('/api/home');
+      const hq = home && homeRev ? `?since=${encodeURIComponent(homeRev)}` : '';
+      const res = await fetch('/api/home' + hq);
       if (res.status === 401) { location.href = '/login'; return; }
-      home = await res.json();
+      const d = await res.json();
+      if (d.same) {
+        if (d.rev) homeRev = String(d.rev);
+        if (!homeKey && home) renderHome();
+        online(true);
+        return;
+      }
+      home = d;
+      if (d.rev) homeRev = String(d.rev);
       renderHome();
       checkMention(home.lastMention);
+      online(true);
       return;
     }
     const useDelta = room && room.id === ROOM && roomRev;

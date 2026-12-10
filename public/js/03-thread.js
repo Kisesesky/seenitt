@@ -118,7 +118,8 @@ function renderThread() {
   const first = parent.deleted ? '지워진 글이에요' : (parent.text || '(사진)').replace(/\s+/g, ' ').trim();
   $('thread-ctx').innerHTML = `<b>#${noOf(parent.id)} ${esc(nameOf(parent.author))}</b> ${esc(first.length > 50 ? first.slice(0, 50) + '…' : first)}에 댓글`;
   const replies = room.messages.filter(m => m.parent === threadId && m.kind !== 'gone');
-  const key = JSON.stringify([threadId, parent.deleted, parent.reactions, parent.saved, parent.editedAt, replies.map(r => [r.id, r.deleted, r.reactions, r.saved, r.editedAt]), room.agents.map(a => a.status)]);
+  const dl = room.deadlines && room.deadlines[threadId];
+  const key = JSON.stringify([threadId, parent.deleted, parent.reactions, parent.saved, parent.editedAt, dl || null, replies.map(r => [r.id, r.deleted, r.reactions, r.saved, r.editedAt]), room.agents.map(a => a.status)]);
   if (key === threadKey) return;
   const grew = threadKey.split('"').length !== key.split('"').length;
   threadKey = key;
@@ -132,7 +133,28 @@ function renderThread() {
   const hadOpen = expanded.has(parent.id); expanded.add(parent.id); // 원글 칸은 자기 '펼치기'로만 접는다
   const originHtml = msgHtml(parent, { inThread: true });
   if (!hadOpen) expanded.delete(parent.id);
-  $('thread-origin').innerHTML = originHtml
+  let dlEvHtml = '';
+  if (dl && (dl.counts || dl.evidence)) {
+    const c = dl.counts || {};
+    const parts = [
+      c.comment && `댓글 ${c.comment}`,
+      c.msg && `글 ${c.msg}`,
+      c.doc && `문서 ${c.doc}`,
+      c.docComment && `문서 댓글 ${c.docComment}`,
+    ].filter(Boolean);
+    const entries = Object.entries(dl.evidence || {});
+    if (parts.length || entries.length) {
+      const chips = entries.map(([who, items]) => {
+        const links = items.map(it => it.docNo
+          ? `<button type="button" class="dl-ev-chip" data-act="open-doc" data-no="${it.docNo}" data-id="${parent.id}">${esc(it.label)}</button>`
+          : `<button type="button" class="dl-ev-chip" data-act="jump-no" data-no="${it.no}" data-id="${parent.id}">${esc(it.label)}</button>`
+        ).join('');
+        return `<span class="dl-ev-who"><b>${esc(who)}</b> ${links}</span>`;
+      }).join('');
+      dlEvHtml = `<div class="dl-evidence">${parts.length ? `<div class="dl-ev-sum">제출로 센 곳: ${esc(parts.join(' · '))}</div>` : ''}${chips ? `<div class="dl-ev-list">${chips}</div>` : ''}</div>`;
+    }
+  }
+  $('thread-origin').innerHTML = originHtml + dlEvHtml
     + (longOrigin ? `<button type="button" class="origin-toggle" data-origin-toggle>${originOpen ? '접기' : '펼치기'}</button>` : '');
   $('thread-log').innerHTML = `<div class="thread-divider">댓글 ${replies.filter(r => !r.deleted).length}개</div>`
     + replies.map(r => msgHtml(r, { inThread: true })).join('');
@@ -142,8 +164,11 @@ function renderThread() {
 }
 let originOpen = false;
 $('thread-origin').addEventListener('click', e => {
-  if (!e.target.closest('[data-origin-toggle]')) return;
-  originOpen = !originOpen; threadKey = ''; renderThread();
+  if (e.target.closest('[data-origin-toggle]')) {
+    originOpen = !originOpen; threadKey = ''; renderThread();
+    return;
+  }
+  if (e.target.closest('button[data-act]')) onMessageAction(e);
 });
 function openThread(id) {
   originOpen = false;

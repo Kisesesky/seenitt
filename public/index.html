@@ -75,7 +75,17 @@
       <div id="docs-list">
         <nav class="docs-folders" id="docs-folders" aria-label="폴더"></nav>
         <div class="docs-main">
-        <div class="docs-bar"><div class="docs-views" id="docs-views"><button type="button" data-dv="table" class="on">표</button><button type="button" data-dv="board">보드</button></div><div class="docs-filter" id="docs-filter"></div></div>
+        <div class="docs-tip" id="docs-folder-tip" hidden></div>
+        <div class="docs-bar">
+          <div class="docs-views" id="docs-views"><button type="button" data-dv="table" class="on">표</button><button type="button" data-dv="board">보드</button></div>
+          <div class="docs-filter" id="docs-filter"></div>
+          <div class="docs-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+            <input type="search" id="docs-search" placeholder="제목·작성자·본문·D번호 검색 (/)" aria-label="문서 검색">
+            <button type="button" id="docs-search-clear" aria-label="검색어 지우기" hidden>×</button>
+          </div>
+        </div>
+        <div class="docs-status-bar" id="docs-status-bar"></div>
         <div class="docs-bulk-bar" id="docs-bulk-bar" hidden></div>
         <div class="dtable" id="dtable"></div>
         <div class="board" id="board" hidden></div>
@@ -95,18 +105,18 @@
         <button type="button" role="menuitem" data-hm="notes-toggle">방 노트 <b id="hm-work"></b></button>
         <button type="button" role="menuitem" data-hm="settings-btn">설정</button>
       </div>
-      <button type="button" class="friends-toggle head-hide" id="pins-btn" title="고정된 메시지" style="margin-left:auto">
+      <button type="button" class="friends-toggle head-hide" id="pins-btn" title="고정된 메시지" aria-label="고정된 메시지" style="margin-left:auto">
         <span class="badge" id="pins-count" style="background:var(--muted)"></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5z"/><path d="M12 12v8.5"/></svg>
       </button>
-      <button type="button" class="friends-toggle head-hide" id="notes-toggle" title="작업 현황 · 할 일 · 예약 · 기억" style="margin-left:0">
+      <button type="button" class="friends-toggle head-hide" id="notes-toggle" title="작업 현황 · 할 일 · 예약 · 기억" aria-label="방 노트" style="margin-left:0">
         <span class="badge" id="work-badge" hidden></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></svg>
       </button>
-      <button type="button" class="friends-toggle head-hide" id="settings-btn" title="설정" style="margin-left:0">
+      <button type="button" class="friends-toggle head-hide" id="settings-btn" title="설정" aria-label="설정" style="margin-left:0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
-      <button type="button" class="friends-toggle" id="friends-toggle" title="친구 목록 접기/펼치기" style="margin-left:0">
+      <button type="button" class="friends-toggle" id="friends-toggle" title="친구 목록 접기/펼치기" aria-label="친구 목록 접기/펼치기" style="margin-left:0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg>
       </button>
     </header>
@@ -342,7 +352,7 @@
         <div class="set-pane-head"><div><h4>도움말</h4><p class="muted">처음 안내와 자주 묻는 질문</p></div></div>
       <section class="set-sec">
         <div class="set-title">처음 쓰는 분께</div>
-        <div class="muted" style="font-size:13px">SeenIt의 기본 사용법을 5단계로 다시 볼 수 있어요.</div>
+        <div class="muted" style="font-size:13px">SeenIt의 기본 사용법을 6단계로 다시 볼 수 있어요.</div>
         <div class="row"><button type="button" class="ghost small" id="set-onb">처음 안내 다시 보기</button></div>
       </section>
       <section class="set-sec">

@@ -54,6 +54,7 @@ const tasks = {};
 const TASK_KEEP = 30;
 const SLOW_MIN = 10;   // AI가 이만큼(분) 넘게 일하면 '오래 걸려요'
 const QUIET_MIN = 30;  // 초대한 AI가 이만큼(분) 넘게 부름에 답이 없으면 '소식이 없어요'
+const TASK_EXPIRE_MS = 2 * 3600000; // 2시간 지난 대기·실패 작업은 홈 경고·현황에서 자동 만료
 
 function newTask(roomId, agentId, extra, opts) {
   const list = (tasks[roomId] = tasks[roomId] || []);
@@ -751,10 +752,12 @@ function observedInterval(times) {
 // 작업 현황: AI 작업 + 초대한 AI가 아직 답하지 않은 부름
 function taskView(room) {
   const now = Date.now();
-  const mine = (tasks[room.id] || []).map(t => {
-    const since = Date.parse(t.startedAt || t.queuedAt);
-    return { ...t, name: displayName(t.agent), slow: t.state === 'running' && now - since > SLOW_MIN * 60000 };
-  });
+  const mine = (tasks[room.id] || [])
+    .filter(t => !['waiting', 'running', 'failed'].includes(t.state) || (now - Date.parse(t.startedAt || t.queuedAt)) <= TASK_EXPIRE_MS)
+    .map(t => {
+      const since = Date.parse(t.startedAt || t.queuedAt);
+      return { ...t, name: displayName(t.agent), slow: t.state === 'running' && now - since > SLOW_MIN * 60000 };
+    });
   // 초대한 AI: 나를 부른 내 글 이후로 아무 글도 안 썼으면 '기다리는 중'
   const guestWaits = [];
   for (const g of room.guests) {
@@ -775,6 +778,7 @@ function taskView(room) {
       || d.comments.some(c => c.who === g.id && Date.parse(c.at) > callAt));
     if (docReply) continue;
     const wait = now - Date.parse(call.at);
+    if (wait > TASK_EXPIRE_MS) continue;
     guestWaits.push({
       id: 'g-' + g.id, agent: g.id, name: g.name, guest: true, state: 'waiting-guest',
       what: (call.text || '').slice(0, 80), queuedAt: call.at,
@@ -811,6 +815,12 @@ function noteMention(roomId, authorId, text) {
   const lastMention = { id: msg ? msg.id : null, room: roomId, roomName: room.name, who, text: (text || '').slice(0, 200), at: new Date().toISOString() };
   store.setSettings({ lastMention });
   notify.send(`${who}이(가) 나를 불렀어요${store.listRooms().length > 1 ? ` · ${room.name}` : ''}`, text || '', { urgent: true });
+}
+function homeStateRev() {
+  const rooms = store.listRooms();
+  const st = rooms.map(r => Object.values(status[r.id] || {}).join(',')).join('|');
+  const tSig = rooms.map(r => (tasks[r.id] || []).map(t => t.state[0]).join('')).join('|');
+  return `${store.rev()}.${docs.rev()}.${runtimeRev}.${rooms.length}.${st}.${tSig}.${Math.floor(Date.now() / 60000)}`;
 }
 async function homeView() {
   const health = await agents.checkAll();
@@ -857,6 +867,7 @@ async function homeView() {
   decisions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   schedules.sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt));
   return {
+    rev: homeStateRev(),
     rooms: roomsSummary(),
     agents: agents.list.map(a => {
       const h = health.find(x => x.id === a.id) || {};
@@ -1192,9 +1203,12 @@ const server = http.createServer(async (req, res) => {
     // ── 문서함 API → lib/docs-api.js ──
     if (await docsApi(req, res, url)) return;
 
-    // GET /api/home — 홈 대시보드 (모든 방을 한눈에)
+    // GET /api/home — 홈 대시보드 (모든 방을 한눈에 · ?since=rev 로 증분 확인)
     if (req.method === 'GET' && url.pathname === '/api/home') {
-      return sendJson(res, 200, await homeView());
+      const rev = homeStateRev();
+      if (url.searchParams.get('since') === rev) return sendJson(res, 200, { same: true, rev });
+      const view = await homeView();
+      return sendJson(res, 200, { rev: view.rev || rev, ...view });
     }
     // POST /api/summary { kind: 'unread', room, from } | { kind: 'day' } — AI가 짧게 요약 (방에는 안 올림)
     if (req.method === 'POST' && url.pathname === '/api/summary') {
@@ -1370,13 +1384,20 @@ function checkDeadlines() {
       const total = d.called.length, got = total - d.missing.length;
       const at = d.missing.map(n => '@' + n).join(' ');
       if (t > d.dueAt + 30 * 60000) { mark({ result: true, quiet: true }); continue; } // 오래전에 지난 마감은 조용히 넘긴다
+      const evParts = d.counts ? [
+        d.counts.comment && `댓글 ${d.counts.comment}`,
+        d.counts.msg && `글 ${d.counts.msg}`,
+        d.counts.doc && `문서 ${d.counts.doc}`,
+        d.counts.docComment && `문서 댓글 ${d.counts.docComment}`,
+      ].filter(Boolean) : [];
+      const evLine = got > 0 && evParts.length ? `\n제출로 센 곳: ${evParts.join(' · ')}` : '';
       if (!d.missing.length) {
         mark({ result: true });
-        deadlineComment(room.id, m.id, t < d.dueAt ? `모두 제출했어요 (${got}/${total}).` : `마감됐어요. 모두 제출했어요 (${got}/${total}).`, []);
+        deadlineComment(room.id, m.id, (t < d.dueAt ? `모두 제출했어요 (${got}/${total}).` : `마감됐어요. 모두 제출했어요 (${got}/${total}).`) + evLine, []);
       } else if (t >= d.dueAt) {
         mark({ result: true });
         const report = d.reportTo.filter(n => !d.missing.includes(n));
-        deadlineComment(room.id, m.id, `마감됐어요. 미제출: ${at} (${got}/${total})${report.length ? ` · 보고: ${report.map(n => '@' + n).join(' ')}` : ''}`, [...d.missing, ...report]);
+        deadlineComment(room.id, m.id, `마감됐어요. 미제출: ${at} (${got}/${total})${report.length ? ` · 보고: ${report.map(n => '@' + n).join(' ')}` : ''}${evLine}`, [...d.missing, ...report]);
       } else if (t >= d.dueAt - 5 * 60000 && !dl.warn) {
         mark({ warn: true });
         deadlineComment(room.id, m.id, `마감 5분 전이에요. 아직 안 낸 사람: ${at}`, d.missing);

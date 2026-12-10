@@ -180,8 +180,8 @@ function msgHtml(m, { inThread = false, readers = [], cont = false, last = true 
     ? '<div class="bubble deleted">삭제된 메시지예요</div>'
     : poll ? pollHtml(m, poll) + photos
     : (m.text ? (isLong(m.text, m.author) && !expanded.has(m.id)
-        ? `<div class="bubble clamp">${withMentions(m.text, m.id)}</div><button type="button" class="more-btn" data-act="expand" data-id="${m.id}">모두 보기 <span>(${m.text.split('\n').length}줄 · ${m.text.length.toLocaleString()}자)</span></button>`
-        : `<div class="bubble">${withMentions(m.text, m.id)}</div>${isLong(m.text, m.author) ? `<button type="button" class="more-btn" data-act="collapse" data-id="${m.id}">접기</button>` : ''}`)
+        ? `<div class="bubble md clamp">${mdHtml(m.text, m.id)}</div><button type="button" class="more-btn" data-act="expand" data-id="${m.id}">모두 보기 <span>(${m.text.split('\n').length}줄 · ${m.text.length.toLocaleString()}자)</span></button>`
+        : `<div class="bubble md">${mdHtml(m.text, m.id)}</div>${isLong(m.text, m.author) ? `<button type="button" class="more-btn" data-act="collapse" data-id="${m.id}">접기</button>` : ''}`)
       : '') + photos;
   const actions = m.deleted ? '' : `<div class="msg-actions">
       ${inThread ? '' : `<button type="button" class="act-label" data-act="reply" data-id="${m.id}" title="댓글 달기">${ICON.reply}<span>댓글</span></button>`}
@@ -373,3 +373,139 @@ document.addEventListener('click', e => {
   e.preventDefault(); e.stopPropagation();
   openCode(c.dataset.path, Number(c.dataset.line), c.dataset.end ? Number(c.dataset.end) : null);
 }, true);
+
+// ── 마크다운 렌더링 (채팅·문서 공용) ──────────────────────────
+function fileLinkBtn(rawUrl, label, mid = '') {
+  let p = String(rawUrl || '').replace(/^file:\/\//i, '');
+  try { p = decodeURIComponent(p); } catch (_) {}
+  let line = '', end = '';
+  p = p.replace(/#L(\d{1,5})(?:-L?(\d{1,5}))?$/i, (_, a, b) => { line = a; end = b || ''; return ''; })
+       .replace(/:(\d{1,5})(?:-(\d{1,5}))?$/, (_, a, b) => { line = a; end = b || ''; return ''; });
+  const rel = p.replace(/^.*?\/ai-chat-room\//, '').replace(/^\/+/, '');
+  const shortName = rel.split('/').pop() || rel;
+  const text = label || (line ? `${shortName}:${line}${end ? '-' + end : ''}` : shortName);
+  return `<button type="button" class="doc-link code-link" data-act="code" data-id="${mid}" data-path="${esc(rel)}" data-line="${line || 1}"${end ? ` data-end="${end}"` : ''}>${esc(text)}</button>`;
+}
+function tableCells(line) {
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+}
+function unesc(s) {
+  return String(s || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+function docInline(t, mid = '') {
+  const slots = [];
+  const hold = html => { slots.push(html); return `\x00S${slots.length - 1}\x00`; };
+  let s = String(t || '');
+  // 인라인 코드 먼저 보호
+  s = s.replace(/`([^`\n]+)`/g, (_, code) => hold(`<code>${codeLinks(esc(code), mid)}</code>`));
+  // 마크다운 링크 [이름](주소) — file:// 또는 https?://
+  s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (all, label, url) => {
+    if (/^file:\/\//i.test(url)) return hold(fileLinkBtn(url, label, mid));
+    if (/^https?:\/\//i.test(url)) return hold(`<a class="link" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`);
+    return all;
+  });
+  // 맨 file:///… 경로
+  s = s.replace(/file:\/\/[^\s<>"')\]]+/gi, url => hold(fileLinkBtn(url, '', mid)));
+  // 맨 https?://… 주소
+  s = s.replace(/https?:\/\/[^\s<>"')\]]+/g, url => hold(`<a class="link" href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`));
+  s = esc(s);
+  // 인라인 강조
+  s = s.replace(/\*\*([^\n*]+?)\*\*/g, '<strong>$1</strong>')
+       .replace(/==([^\n=]+?)==/g, '<mark>$1</mark>')
+       .replace(/__([^\n_]+?)__/g, '<u>$1</u>')
+       .replace(/~~([^\n~]+?)~~/g, '<del>$1</del>');
+  // 멘션 (@이름)
+  if (typeof room !== 'undefined' && room && room.agents) {
+    const names = [...room.agents, ...(room.guests || []).filter(g => !g.revoked)]
+      .flatMap(m => [m.name, ...(m.aliases || [])])
+      .concat('모두', typeof callGroups === 'function' ? callGroups().map(g => g.name) : [])
+      .filter(Boolean).sort((a, b) => b.length - a.length)
+      .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (names.length) {
+      const re = new RegExp(`@(${names.map(esc).concat('나').join('|')})`, 'g');
+      s = s.replace(re, '<span class="mention">@$1</span>');
+    }
+  }
+  // D번호·#번호·코드:줄 링크
+  s = mid ? docLinks(s, mid) : codeLinks(s, '');
+  return s.replace(/\x00S(\d+)\x00/g, (_, i) => slots[Number(i)]);
+}
+function mdHtml(src, mid = '') {
+  return withBlocks(src, chunk => {
+    if (!chunk.trim()) return '';
+    const lines = chunk.split('\n');
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      // 구분선
+      if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { out.push('<hr>'); i++; continue; }
+      // 제목
+      const hm = /^\s*(#{1,4})\s+(.+)$/.exec(line);
+      if (hm) {
+        const lvl = Math.min(3, hm[1].length);
+        out.push(`<h${lvl}>${docInline(hm[2].trim(), mid)}</h${lvl}>`);
+        i++; continue;
+      }
+      // 인용
+      if (/^\s*>\s?/.test(line)) {
+        const q = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ''));
+        out.push(`<blockquote>${q.map(l => docInline(l, mid)).join('<br>')}</blockquote>`);
+        continue;
+      }
+      // 표
+      if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+        const head = tableCells(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].includes('|') && lines[i].trim()) rows.push(tableCells(lines[i++]));
+        out.push(`<table class="md-table"><thead><tr>${head.map(c => `<th>${docInline(c, mid)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${head.map((_, ci) => `<td>${docInline(r[ci] || '', mid)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+        continue;
+      }
+      // 체크리스트
+      if (/^\s*[-*]\s+\[([ xX])\]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*]\s+\[([ xX])\]\s+/.test(lines[i])) {
+          const m = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/.exec(lines[i++]);
+          const done = m[1].toLowerCase() === 'x';
+          items.push(`<li class="${done ? 'done' : ''}"><span class="chk">${done ? '✓' : ''}</span><span>${docInline(m[2], mid)}</span></li>`);
+        }
+        out.push(`<ul class="checks">${items.join('')}</ul>`);
+        continue;
+      }
+      // 글머리 목록
+      if (/^\s*[-*•]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i]) && !/^\s*[-*]\s+\[[ xX]\]\s+/.test(lines[i])) {
+          items.push(`<li>${docInline(lines[i++].replace(/^\s*[-*•]\s+/, ''), mid)}</li>`);
+        }
+        out.push(`<ul>${items.join('')}</ul>`);
+        continue;
+      }
+      // 번호 목록
+      if (/^\s*\d+[.)]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+          items.push(`<li>${docInline(lines[i++].replace(/^\s*\d+[.)]\s+/, ''), mid)}</li>`);
+        }
+        out.push(`<ol>${items.join('')}</ol>`);
+        continue;
+      }
+      // 일반 문단
+      const p = [];
+      while (i < lines.length && lines[i].trim()
+        && !/^\s*([-*_])\1{2,}\s*$/.test(lines[i])
+        && !/^\s*#{1,4}\s+/.test(lines[i])
+        && !/^\s*>\s?/.test(lines[i])
+        && !/^\s*[-*•]\s+/.test(lines[i])
+        && !/^\s*\d+[.)]\s+/.test(lines[i])
+        && !(lines[i].includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1]))) {
+        p.push(lines[i++]);
+      }
+      out.push(`<p>${p.map(l => docInline(l, mid)).join('<br>')}</p>`);
+    }
+    return out.join('');
+  });
+}

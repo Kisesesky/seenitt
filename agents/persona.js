@@ -2,7 +2,7 @@
 
 // 폴더 이름은 대표님이 바꿀 수 있어서 지금 목록을 읽는다
 const folderEx = () => { try { return require('../lib/docs').exampleFolder(); } catch (_) { return '기획'; } };
-const folderText = () => { try { return require('../lib/docs').folders().join('·'); } catch (_) { return '회의·기획·디자인·코드·보고·개발요청·일반'; } };
+const folderText = () => { try { return require('../lib/docs').folders().join('·'); } catch (_) { return '회의·기획·디자인·개발·보고·개발요청·일반'; } };
 
 function persona(name) {
   return [
