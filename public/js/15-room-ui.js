@@ -1,7 +1,11 @@
 // 방 목록·메뉴·설정·입력 +/@ 보조 UI (11-docs.js에서 분리)
 $('rooms').addEventListener('click', e => {
   const more = e.target.closest('[data-room-more]');
-  if (more) { e.stopPropagation(); return roomMenu(more.dataset.roomMore); }
+  if (more) {
+    e.stopPropagation();
+    if (typeof openRoomContextMenu === 'function') return openRoomContextMenu(more.dataset.roomMore, null, more);
+    return roomMenu(more.dataset.roomMore);
+  }
   const r = e.target.closest('[data-room]');
   if (r) { switchRoom(r.dataset.room); setRooms(false); }
 });

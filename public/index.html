@@ -24,6 +24,7 @@
     <div id="rail-rooms"></div>
     <button type="button" class="rail-btn add" id="rail-add" data-tip="새 방 만들기" aria-label="새 방 만들기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     <div class="rail-bottom">
+      <button type="button" class="rail-btn small" id="rail-search" data-tip="빠른 이동 (⌘K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
       <button type="button" class="rail-btn small" id="rail-help" data-tip="도움말" aria-label="도움말"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg></button>
     </div>
   </nav>
@@ -43,7 +44,10 @@
       <button type="button" class="c-btn" id="room-add" title="새 방 만들기" aria-label="새 방 만들기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
     <div id="rooms"></div>
-    <div class="side-foot"><button type="button" class="nav-row" id="side-help"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg></i><span>도움말</span></button></div>
+    <div class="side-foot">
+      <button type="button" class="nav-row" id="search-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></i><span>빠른 이동</span><kbd class="nav-kbd">⌘K</kbd></button>
+      <button type="button" class="nav-row" id="side-help"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg></i><span>도움말</span></button>
+    </div>
   </aside>
   </div>
 
@@ -53,6 +57,8 @@
         <button type="button" class="friends-toggle nav-menu-btn" id="home-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <h2>받은 일</h2>
         <span class="app-sub muted" id="home-date"></span>
+        <span class="grow"></span>
+        <button type="button" class="friends-toggle" id="home-search-btn" title="빠른 이동 (⌘K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
       </div>
       <div class="app-scroll">
         <div class="widgets" id="widgets"></div>
@@ -408,6 +414,7 @@
   <div id="sheet-scrim" aria-hidden="true"></div>
   <div id="menu" hidden></div>
   <div id="modal" hidden><div id="modal-box" role="dialog" aria-modal="true"></div></div>
+  <div id="palette" hidden><div id="palette-box" role="dialog" aria-modal="true" aria-label="빠른 이동"><div class="pal-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="palette-input" placeholder="방, 문서(D번호), 탭, 파일 빠른 이동…" autocomplete="off" spellcheck="false"><kbd class="pal-esc">ESC</kbd></div><div class="pal-list" id="palette-list"></div></div></div>
   <div id="toast" hidden></div>
 <script src="/js/01-core.js"></script>
 <script src="/js/02-render.js"></script>
@@ -424,5 +431,7 @@
 <script src="/js/15-room-ui.js"></script>
 <script src="/js/12-start.js"></script>
 <script src="/js/13-code.js"></script>
+<script src="/js/16-menu.js"></script>
+<script src="/js/17-palette.js"></script>
 </body>
 </html>

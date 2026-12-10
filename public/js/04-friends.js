@@ -96,32 +96,6 @@ $('invite-modal').addEventListener('click', onSideClick);
 function member(id) { return [...room.agents, ...room.guests].find(m => m.id === id); }
 function isGuest(id) { return room.guests.some(g => g.id === id); }
 
-let menuHandlers = [];
-function openActionMenu({ x = 0, y = 0, anchor = null, title = '', quickHtml = '', items = [], onQuick = null, id = '' }) {
-  const menu = $('menu');
-  menuHandlers = [];
-  menu.dataset.id = id;
-  menu.dataset.mode = 'action';
-  const rows = items.map(it => {
-    if (it.hr) return '<hr>';
-    const idx = menuHandlers.push(it.onClick) - 1;
-    return `<button type="button" data-midx="${idx}" class="${it.danger ? 'danger' : ''}" ${it.disabled ? 'disabled' : ''}${it.title ? ` title="${esc(it.title)}"` : ''}>${esc(it.label)}</button>`;
-  }).join('');
-  if (!rows && !quickHtml) return;
-  menu.innerHTML = `<div class="menu-handle" aria-hidden="true"></div>${title ? `<div class="menu-title">${esc(title)}</div>` : ''}${quickHtml ? `<div class="menu-quick">${quickHtml}</div>` : ''}${rows}`;
-  menu._onQuick = onQuick;
-  menu.hidden = false;
-  document.body.classList.add('menu-open');
-  if (window.matchMedia('(max-width: 760px)').matches) {
-    menu.style.top = '';
-    menu.style.left = '';
-  } else {
-    const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { bottom: y, right: x + menu.offsetWidth };
-    menu.style.top = `${Math.max(8, Math.min(r.bottom + 4, window.innerHeight - menu.offsetHeight - 8))}px`;
-    menu.style.left = `${Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8))}px`;
-  }
-}
-
 function openMenu(btn, id) {
   const menu = $('menu');
   if (!menu.hidden && menu.dataset.mode === 'friend' && menu.dataset.id === id) return closeMenu();
@@ -145,35 +119,9 @@ function openMenu(btn, id) {
     title: m ? m.name : '',
     items,
     id,
+    mode: 'friend',
   });
-  menu.dataset.mode = 'friend';
 }
-function closeMenu() {
-  const menu = $('menu');
-  menu.hidden = true;
-  menu._onQuick = null;
-  menuHandlers = [];
-  document.body.classList.remove('menu-open');
-}
-document.addEventListener('click', e => {
-  if (!$('menu').hidden && !e.target.closest('#menu') && !e.target.closest('[data-more]')) closeMenu();
-});
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); closeModal(); } });
-
-$('menu').addEventListener('click', async e => {
-  const q = e.target.closest('[data-qact]');
-  if (q && $('menu')._onQuick) {
-    const fn = $('menu')._onQuick;
-    const val = q.dataset.qact;
-    closeMenu();
-    return fn(val);
-  }
-  const t = e.target.closest('button[data-midx]');
-  if (!t || t.disabled) return;
-  const fn = menuHandlers[Number(t.dataset.midx)];
-  closeMenu();
-  if (fn) await fn();
-});
 // 친구 목록에서 우클릭하면 같은 메뉴
 $('friends-side').addEventListener('contextmenu', e => {
   const row = e.target.closest('.friend');

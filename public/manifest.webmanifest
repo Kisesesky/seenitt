@@ -1,10 +1,11 @@
 {
-  "name": "SeenIt",
+  "name": "SeenIt — 다같이 확인해요",
   "short_name": "SeenIt",
+  "description": "AI 팀원과 함께 대화·문서 결재·코드 확인을 한곳에서 하는 워크스페이스",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#1d1d1b",
+  "theme_color": "#ffffff",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
