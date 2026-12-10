@@ -222,6 +222,7 @@ async function runCommand(text, { parent } = {}) {
     if (!title.trim()) { toast('/문서 다음에 제목을 적어 주세요', true); return { keep: true }; }
     const res = await postJson('/api/docs', { title: title.trim(), body: body.join('\n').trim(), room: ROOM });
     if (!res || res.error || !res.doc) { toast((res && res.error) || '문서를 만들지 못했어요', true); return { keep: true }; }
+    hashDocs.at = 0;
     toast(`문서 D${res.doc.no} "${res.doc.title}"을(를) 만들었어요`);
     openDoc(res.doc.no, { editing: true });
     return { done: true };
@@ -514,6 +515,8 @@ async function refresh() {
       if (!d.same) {
         docsData = d;
         docsRev = String(d.rev || '');
+        const all = (d.docs || []).slice().sort((a, b) => b.no - a.no);
+        hashDocs = { at: Date.now(), list: all, nos: new Set(all.map(x => x.no)), kinds: d.kinds, meeting: d.meeting };
         renderDocs();
       }
       // 왼쪽 방 목록은 가끔만 새로 받는다
@@ -535,11 +538,11 @@ async function refresh() {
       const d = await res.json();
       if (d.same) {
         if (d.rev) homeRev = String(d.rev);
-        if (!homeKey && home) renderHome();
+        if ((!homeInboxKey || (opsOpen && !homeOpsKey)) && home) renderHome();
         online(true);
         return;
       }
-      home = d;
+      home = d.partial && home ? { ...home, ...d } : d;
       if (d.rev) homeRev = String(d.rev);
       renderHome();
       checkMention(home.lastMention);

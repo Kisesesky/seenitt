@@ -218,7 +218,7 @@ $('docs-bulk-bar').addEventListener('click', async e => {
     if (res.error) return toast(res.error, true);
     msg = `${res.count}개 문서를 지웠어요`;
   }
-  docsSelectMode = false; docsSelected.clear(); docsKey = '';
+  docsSelectMode = false; docsSelected.clear(); docsKey = ''; hashDocs.at = 0;
   await refresh();
   if (msg) toast(msg);
 });
@@ -404,7 +404,7 @@ const docNameCheck = t => {
 async function docAct(no, act, body) {
   const res = await postJson(`/api/docs/${no}/${act}`, body);
   if (res.error) { toast(res.error, true); return null; }
-  docsKey = ''; refresh();
+  docsKey = ''; hashDocs.at = 0; refresh();
   return res.doc;
 }
 function newDoc() {
@@ -504,7 +504,7 @@ $('doc-page').addEventListener('click', async e => {
     const res = await postJson('/api/docs', { title, body: $('df-body').value, kind: $('df-kind').value, assignee, status, route: NO_APPROVAL.has(status) ? null : pickedRoute() });
     if (res.error) return toast(res.error, true);
     toast(res.doc.assigneeName ? `${res.doc.assigneeName}에게 맡겼어요` : '문서를 만들었어요');
-    docsKey = ''; refresh();
+    docsKey = ''; hashDocs.at = 0; refresh();
     return openDoc(res.doc.no);
   }
   let doc = null;
@@ -1091,7 +1091,7 @@ function withdrawnModal() {
     const res = await postJson(`/api/docs/${b.dataset.restore}/restore`, {});
     if (res.error) return toast(res.error, true);
     toast(`D${b.dataset.restore}을(를) 되살렸어요`);
-    closeModal(); docsData = null; openDocs();
+    closeModal(); docsData = null; hashDocs.at = 0; openDocs();
   }));
 }
 
