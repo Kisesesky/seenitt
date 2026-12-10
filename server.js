@@ -14,7 +14,7 @@ const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const routes = require('./lib/routes');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 15; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 16; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -38,6 +38,9 @@ const INTERVALS = [1, 2, 3, 5, 10, 15, 30, 60]; // 외부 AI에게 부탁할 수
 fs.mkdirSync(WORK_DIR, { recursive: true });
 store.migrate(agents.list.map(a => a.id));
 agents.setNicknames(store.getSettings().agentNames || {}); // 대표가 붙인 호칭
+// '코드' 탭 설정 (기본: Kisesesky/seenitt · main). 토큰은 여기에만
+const codeConfig = () => ({ repo: 'Kisesesky/seenitt', branch: 'main', token: '', ...(store.getSettings().code || {}) });
+const github = require('./lib/github').createGithub({ getConfig: codeConfig });
 
 // AI별 현재 상태 (메모리에만 둠): { [roomId]: { [agentId]: 'idle' | 'thinking' } }
 const status = {};
@@ -133,15 +136,18 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
   let parts = splitComments(text);
   if (!parts.length) return { ok: false, error: '내용이 비어 있어요' };
   // 대표님이 "!"로 답할 곳을 정한 글에 대한 답이면 그곳으로 옮긴다 (번호를 지정해 단 댓글은 그대로)
-  if (!replyNo && !opts.pasted) {
+  if (!opts.pasted) {
     const mineAt = room.messages.map(m => m.author).lastIndexOf(guestId);
     const target = routeTarget(room, guestId, mineAt + 1);
-    if (target) {
-      parts = routeReply(roomId, guestId, parts, dc, target);
+    if (target && (!replyNo || replyNo === target.no)) {
+      parts = routeReply(roomId, guestId, parts.map(p => (replyNo && !p.reply ? { ...p, reply: replyNo } : p)), dc, target);
       if (!parts.length) return { ok: true, routed: routes.routeLabel(target.msg.route), docs: dc.results };
       text = parts.map(p => p.text).join('\n');
+      if (parts.every(p => p.top)) replyNo = null;
     }
   }
+  // 과장 이상 초대 AI의 "!" 지정
+  parts = parts.map(p => { const b = takeBang(roomId, guestId, p.text); return b.route ? { ...p, text: b.text, route: b.route } : p; });
 
   // 중복 확인
   const recent = room.messages.slice(-200).filter(m => m.author === guestId && !m.deleted);
@@ -161,8 +167,9 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
   store.update(roomId, r => {
     parts.forEach((p, i) => {
       const msg = store.newMessage(guestId, p.text);
-      const root = rootOf(r, p.reply || (i === 0 ? replyNo : null));
+      const root = p.top ? null : rootOf(r, p.reply || (i === 0 ? replyNo : null));
       if (root && root.kind === 'text') msg.parent = root.id;
+      if (p.route) msg.route = p.route;
       if (reqId) msg.reqId = reqId;
       if (opts.pasted) msg.pasted = true; // 방 주인이 대신 붙여넣은 글
       if (parts.length === 1 && text !== p.text) msg.rawText = text;
@@ -170,6 +177,7 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
       made.push(msg);
     });
   });
+  for (const m of made) if (m.route && m.route.kind === 'meeting') openMeeting(roomId, guestId, m.id, m.text);
   notes.extractFromReply(roomId, guestId, text);
   if (MENTION_ME.test(text)) noteMention(roomId, guestId, text);
   if (made.length) wakeFromAi(roomId, guestId, text, made[made.length - 1].parent);
@@ -271,8 +279,8 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
     if (opts.parent) extra = [extra, threadNote(room, opts.parent)].filter(Boolean).join('\n');
     extra = [membersNote(room), docsNote(agentId), extra].filter(Boolean).join('\n');
     // 대표님이 "!"로 답할 곳을 정한 글이 있으면 기본 규칙보다 먼저 알려 준다
-    const target = opts.parent ? null : routeTarget(room, agentId, room.seen[agentId] || 0);
-    if (target) extra = `[답할 곳 — 대표님 지정, 기본 규칙보다 우선] #${target.no} 대표님 글 ${routes.routeHint(target.msg.route, target.no)}\n${extra}`;
+    const target = opts.route ? { msg: { route: opts.route, author: 'me' }, no: null, by: 'me' } : routeTarget(room, agentId, room.seen[agentId] || 0);
+    if (target) extra = `[답할 곳 — ${routeBy(target.by)} 지정, 기본 규칙보다 우선] ${target.no ? `#${target.no} ${routeBy(target.by)} 글 ` : ''}${routes.routeHint(target.msg.route, target.no)}\n${extra}`;
     if (agent.name !== agent.baseName) extra = `[호칭] 원래 이름은 ${agent.baseName}이고, 이 방에서는 "${agent.name}"(으)로 불려. @${agent.name}이나 @${agent.baseName}이 너를 부르는 거야.\n${extra}`;
     const memo = notes.memoryNote(room);
     if (memo) extra = [memo, extra].filter(Boolean).join('\n\n');
@@ -317,6 +325,8 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
         // 대표님이 "!"로 정한 곳으로 옮긴다 (문서·문서 댓글이면 대화창에 안 남음)
         const before = parts.length;
         parts = routeReply(roomId, agentId, parts, dc, target);
+        // 과장 이상 AI가 글 맨 앞에 "!"를 쓰면 아래 직급의 답할 곳 지정 ([댓글 #N] 머리 뒤도)
+        parts = parts.map(p => { const b = takeBang(roomId, agentId, p.text); return b.route ? { ...p, text: b.text, route: b.route } : p; });
         if (!parts.length && !dc.handled && !(target && before)) parts.push({ reply: null, text: '(빈 답변)' });
       }
       store.update(roomId, r => {
@@ -328,10 +338,13 @@ async function askAgent(roomId, agentId, extra = '', opts = {}) {
           const msg = store.newMessage(agentId, p.text);
           const root = p.reply ? rootOf(r, p.reply) : null;
           if (root && root.kind === 'text') msg.parent = root.id;
-          else if (opts.parent) msg.parent = opts.parent;
+          else if (opts.parent && !p.top) msg.parent = opts.parent;
+          if (p.route) msg.route = p.route;
           r.messages.push(msg);
+          p.id = msg.id;
         }
       });
+      for (const p of parts) if (p.route && p.route.kind === 'meeting' && p.id) openMeeting(roomId, agentId, p.id, p.text);
       notes.extractFromReply(roomId, agentId, text || ''); // 답 속 [할 일]/[기억] 줄 저장
       if (!opts.fromAi) {
         const mine = (store.getRoom(roomId) || { messages: [] }).messages.filter(m => m.author === agentId).pop();
@@ -408,26 +421,54 @@ async function runLead(roomId, text) {
 }
 
 // ── "!" 답할 곳 ──
-// 이 AI가 지금 답해야 할 대표님 글 중 "!"로 답할 곳을 정한 글 (가장 최근 것). since: 이 AI가 마지막으로 본 글 수
+// "!"를 쓸 수 있는 사람: 대표님, 그리고 부장·과장 AI(자기보다 낮은 직급에게만)
+const rankOf = id => (id === 'me' ? docs.OWNER_RANK : docs.roleOf(id) || 1);
+const canBang = id => id === 'me' || rankOf(id) >= 3;
+// 이 글이 이 AI를 콕 집어 불렀는지 (@이름·@모두·@직급·@팀)
+function callsMember(room, m, authorId) {
+  const t = m.text || '';
+  const guest = room.guests.find(g => g.id === authorId);
+  if (guest) {
+    const names = [guest.name, '모두', 'all', 'everyone', docs.RANKS[docs.roleOf(authorId)], docs.teamOf(authorId)].filter(Boolean)
+      .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp(`@(${names.join('|')})(?![\\w가-힣])`, 'i').test(t);
+  }
+  return calledAgents(t, room).includes(authorId) || /@(모두|all|everyone)(?![\w가-힣])/i.test(t);
+}
+// 이 AI가 지금 따라야 할 "!" 지정 글. since: 이 AI가 마지막으로 본 글 수.
+// 뒤에서부터 찾고, 그 AI가 그 뒤에 글을 썼거나 이미 옮겨 준 글(routeDone)이면 멈춘다.
+// "!" 없이 그 AI를 부른 대표님 글을 만나도 멈춘다 (새 지시가 옛 지정보다 우선).
+// 대표님 지정이 항상 먼저, 그다음 더 최근 글.
 function routeTarget(room, authorId, since = 0) {
+  const noOfId = id => room.messages.findIndex(x => x.id === id) + 1;
+  let best = null;
   for (let i = room.messages.length - 1; i >= Math.max(0, since); i--) {
     const m = room.messages[i];
-    if (m.author === authorId) return null; // 이미 그 뒤에 답했음
-    if (m.author !== 'me' || !m.route || m.parent || m.deleted) continue;
-    // @로 누군가를 불렀으면 불린 AI만 (안 불렀으면 누구나)
-    const t = m.text || '';
-    if (/@\S/.test(t)) {
-      const guest = room.guests.find(g => g.id === authorId);
-      const hit = guest ? new RegExp(`@(${guest.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|모두|all|everyone)(?![\\w가-힣])`, 'i').test(t)
-        : calledAgents(t, room).includes(authorId) || /@(모두|all|everyone)(?![\w가-힣])/i.test(t);
-      if (!hit) continue;
+    if (m.deleted || m.kind !== 'text') continue;
+    if (m.author === authorId) break; // 그 뒤에 이미 답했음
+    const fromMe = m.author === 'me';
+    const calls = callsMember(room, m, authorId);
+    if (m.route && (m.routeDone || {})[authorId]) break; // 이미 옮겨 준 지정
+    if (m.route && (fromMe || (canBang(m.author) && rankOf(m.author) > rankOf(authorId)))) {
+      // 대표님 지정은 @ 없이 써도 모두에게, AI 지정은 콕 집어 부른 사람에게만
+      if (!(calls || (fromMe && !/@\S/.test(m.text || '')))) continue;
+      const t = { msg: m, no: m.parent ? noOfId(m.parent) : i + 1, by: m.author };
+      if (fromMe) return t;
+      best = best || t;
+      continue;
     }
-    return { msg: m, no: i + 1 };
+    if (fromMe && calls) break; // "!" 없는 새 지시
   }
-  return null;
+  return best;
 }
-// 답(parts: [{reply, text}])을 대표님이 정한 곳으로 옮긴다. AI가 이미 그곳에 태그를 붙였으면 한 번 더 감싸지 않는다.
+// 지정한 사람 이름표: "대표님" / "안티그랩 과장"
+const routeBy = id => (id === 'me' ? '대표님' : `${displayName(id)} ${docs.RANKS[docs.roleOf(id)] || ''}`.trim());
+function markRouteDone(roomId, msgId, authorId) {
+  store.update(roomId, r => { const m = r.messages.find(x => x.id === msgId); if (m) (m.routeDone = m.routeDone || {})[authorId] = true; });
+}
+// 답(parts: [{reply, text}])을 지정된 곳으로 옮긴다. AI가 이미 그곳에 태그를 붙였으면 한 번 더 감싸지 않는다.
 // 문서·문서 댓글은 [문서 …] 명령으로 바꿔 문서함 흐름(알림·호출·결재)을 그대로 탄다.
+// 돌려주는 parts에 top: true가 있으면 댓글 스레드 밖(대화창)으로 올린다.
 function routeReply(roomId, authorId, parts, dc, target) {
   if (!target) return parts;
   const r = target.msg.route;
@@ -439,20 +480,34 @@ function routeReply(roomId, authorId, parts, dc, target) {
   for (const p of parts) {
     const free = !p.reply || p.reply === target.no;
     if (!free) { out.push(p); continue; }
-    if (r.kind === 'chat') { out.push({ reply: null, text: p.text }); continue; }
+    if (r.kind === 'chat') { out.push({ reply: null, text: p.text, top: true }); continue; }
     if (r.kind === 'comment') { out.push({ reply: target.no, text: p.text }); continue; }
     if (placed) continue; // 이미 문서·문서 댓글로 남겼으면 대화창 덧말은 버린다
     if (r.kind === 'doc') {
       if (p.text.split('\n').filter(l => l.trim()).length <= 3) { out.push(p); continue; }
       const res = runDocCommands(roomId, authorId, `[문서 작성] ${routes.cleanTitle(p.text)}\n${p.text}`, { folder: r.folder, source: target.msg.id });
       const made = (res.results || []).find(x => x.ok !== false && x.no);
-      out.push({ reply: null, text: made ? `D${made.no} 올렸어요 (#${target.no})` : p.text });
+      out.push({ reply: p.reply, text: made ? `D${made.no} 올렸어요 (#${target.no})` : p.text });
       continue;
     }
     // 회의·문서 댓글: 대화창에는 아무것도 안 남긴다
-    runDocCommands(roomId, authorId, `[문서 댓글 D${r.docNo}] ${p.text}`);
+    runDocCommands(roomId, authorId, `[문서 댓글 D${r.docNo}] ${p.text}`, { multiline: true });
   }
+  if (target.msg.id) markRouteDone(roomId, target.msg.id, authorId);
   return out;
+}
+// 글 맨 앞 "!" 읽기 (대표님·과장 이상). 회의면 회의 문서를 연다. → { text, route }
+function takeBang(roomId, authorId, text, msgIdLater) {
+  if (!canBang(authorId)) return { text, route: null };
+  const pr = routes.parseRoute(text, docs.folders());
+  if (!pr || !pr.route) return { text, route: null };
+  if (pr.route.kind === 'doccomment' && !docs.get(pr.route.docNo)) return { text, route: null };
+  return { text: pr.rest, route: pr.route };
+}
+function openMeeting(roomId, authorId, msgId, text) {
+  const d = docs.create({ title: routes.cleanTitle(text), body: text, kind: routes.MEETING, author: authorId, authorName: nameOfAny(authorId), room: roomId, source: msgId });
+  store.update(roomId, r => { const m = r.messages.find(x => x.id === msgId); if (m) m.route = { ...m.route, docNo: d.no }; });
+  systemNote(roomId, `${authorId === 'me' ? '' : `${ga(nameOfAny(authorId))} `}회의 문서 D${d.no} "${d.title}"을(를) 열었어요. 답은 D${d.no} 문서 댓글로 모여요.`);
 }
 
 // 내가 쓴 메시지를 올리고, 부른 AI에게 말을 건다. (화면에서 보낼 때와 예약이 보낼 때 같이 씀)
@@ -460,9 +515,10 @@ function postAsMe(roomId, text, parentId, attachments = []) {
   const room = store.getRoom(roomId);
   const parentMsg = parentId ? room.messages.find(m => m.id === parentId && !m.parent) : null;
   // 글 맨 앞 "!댓글" "!문서:기획" "!회의" "!문서댓글 D21" → 답할 곳. 모르는 명령이면 보통 글로 올린다
-  let route = null;
-  const pr = !parentMsg && routes.parseRoute(text, docs.folders());
-  if (pr && pr.route && !(pr.route.kind === 'doccomment' && !docs.get(pr.route.docNo))) { route = pr.route; text = pr.rest; }
+  // 댓글에서도 쓴다: 기본은 그 스레드, !대화창·!문서·!문서댓글이면 그쪽으로
+  const bang = takeBang(roomId, 'me', text);
+  const route = bang.route;
+  text = bang.text;
   let msgId = null;
   store.update(roomId, r => {
     const msg = store.newMessage('me', text);
@@ -473,11 +529,7 @@ function postAsMe(roomId, text, parentId, attachments = []) {
     msgId = msg.id;
   });
   // !회의: 회의 문서를 하나 열고 모두의 답을 그 문서 댓글로 모은다
-  if (route && route.kind === 'meeting') {
-    const d = docs.create({ title: routes.cleanTitle(text), body: text, kind: routes.MEETING, author: 'me', authorName: nameOfAny('me'), room: roomId, source: msgId });
-    store.update(roomId, r => { const m = r.messages.find(x => x.id === msgId); if (m) m.route = { ...m.route, docNo: d.no }; });
-    systemNote(roomId, `회의 문서 D${d.no} "${d.title}"을(를) 열었어요. 답은 D${d.no} 문서 댓글로 모여요.`);
-  }
+  if (route && route.kind === 'meeting') openMeeting(roomId, 'me', msgId, text);
   if (parentMsg) {
     // 댓글: 부른 AI만 같은 스레드 안에서 답한다 (토론 모드여도 마찬가지).
     for (const agentId of calledAgents(text, room)) askAgent(roomId, agentId, '', { parent: parentMsg.id });
@@ -926,6 +978,37 @@ const server = http.createServer(async (req, res) => {
     // GET /api/limits — AI 서비스별 5시간·주간 사용 한도
     if (req.method === 'GET' && url.pathname === '/api/limits') {
       return sendJson(res, 200, limits.getLimits(url.searchParams.get('force') === '1'));
+    }
+
+    // ── '코드' 탭: GitHub 저장소 읽기 (push한 코드만). 토큰은 절대 응답에 넣지 않는다 ──
+    if (url.pathname === '/api/code' && req.method === 'GET') {
+      const cfg = codeConfig();
+      const base = { repo: cfg.repo, branch: cfg.branch, hasToken: !!cfg.token, canEdit: access.isLocal(req) };
+      try {
+        const commits = await github.commits(url.searchParams.get('fresh') === '1');
+        const sha = commits.some(c => c.sha === url.searchParams.get('sha')) ? url.searchParams.get('sha') : (commits[0] || {}).sha;
+        const tree = sha ? await github.tree(sha) : [];
+        return sendJson(res, 200, { ...base, commits, sha, tree, truncated: !!tree.truncated, rate: github.rate() });
+      } catch (err) { return sendJson(res, 200, { ...base, error: err.message, commits: [], tree: [] }); }
+    }
+    if (url.pathname === '/api/code/file' && req.method === 'GET') {
+      const sha = url.searchParams.get('sha') || '';
+      const p = url.searchParams.get('path') || '';
+      if (!/^[0-9a-f]{40}$/.test(sha) || !p || p.includes('..')) return sendJson(res, 400, { error: '잘못된 파일 주소예요' });
+      try { return sendJson(res, 200, { path: p, sha, text: await github.file(sha, p) }); } catch (err) { return sendJson(res, err.status === 404 ? 404 : 502, { error: err.message }); }
+    }
+    // POST /api/code/settings { repo, branch, token?, clearToken? } — 저장소·브랜치·읽기 전용 토큰 (맥에서만)
+    if (url.pathname === '/api/code/settings' && req.method === 'POST') {
+      if (!access.isLocal(req)) return sendJson(res, 403, { error: '맥에서만 바꿀 수 있어요' });
+      const body = await readBody(req);
+      const cur = codeConfig();
+      const repo = String(body.repo || cur.repo).trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return sendJson(res, 400, { error: '저장소는 owner/repo 형식으로 적어 주세요' });
+      const branch = String(body.branch || cur.branch || 'main').trim().slice(0, 100);
+      const token = body.clearToken ? '' : (typeof body.token === 'string' && body.token.trim() ? body.token.trim() : cur.token || '');
+      store.setSettings({ code: { repo, branch, token } });
+      github.reset();
+      return sendJson(res, 200, { repo, branch, hasToken: !!token });
     }
 
     // POST /api/agent-name { id, name } — 내 맥 AI의 부르는 이름(호칭). 이름만 바꾸는 전용 경로 (맥에서만)

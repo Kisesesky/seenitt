@@ -104,11 +104,11 @@ $('docs-list').addEventListener('click', e => {
 // 문서용 마크다운: 제목(#·##·###), 목록(-·1.·체크), 인용(>), 구분선(---), 굵게(**), 형광펜(==), 밑줄(__), 코드, @부르기.
 // 먼저 이스케이프해서 안전하게.
 function docInline(t) {
-  return t.replace(/`([^`]+)`/g, '<code>$1</code>')
+  return codeLinks(t.replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/==([^=]+)==/g, '<mark>$1</mark>')
     .replace(/__([^_]+)__/g, '<u>$1</u>')
-    .replace(/(^|[\s(])@([가-힣A-Za-z0-9_]+)/g, '$1<span class="mention">@$2</span>');
+    .replace(/(^|[\s(])@([가-힣A-Za-z0-9_]+)/g, '$1<span class="mention">@$2</span>'));
 }
 function mdHtml(src) {
   const lines = esc(src || '').split('\n');
@@ -254,22 +254,34 @@ function dcMentionUpdate() {
   const ta = $('dc-text'); const pop = $('dc-pop');
   if (!ta || !pop || !docsData) return;
   const before = ta.value.slice(0, ta.selectionStart);
+  // 대화창과 같은 자동완성: 맨 앞 ! (답할 곳) · 맨 앞 / (할일·마감·승인) · # (글·문서 번호) · @ (멤버)
+  const bm = before.match(/^!([^\s!]*(?: D?\d*)?)$/);
+  const cm = before.match(/^\/([^\s/]*)$/);
+  const hm = before.match(/(^|\s)#([^\s#]*)$/);
   const m = before.match(/(^|\s)@([가-힣A-Za-z0-9_]*)$/);
-  if (!m) { pop.hidden = true; dcPop.start = -1; return; }
-  const q = m[2].toLowerCase();
-  dcPop.items = docsData.members.filter(x => x.name.toLowerCase().includes(q)).sort((a, b) => b.rank - a.rank).slice(0, 8);
+  if (bm || cm || hm) {
+    if (bm || hm) loadHashDocs().then(got => { if (got) dcMentionUpdate(); });
+    dcPop.items = bm ? bangCandidates(bm[1]).filter(c => ['!대화창', '!문서'].includes(c.name) || /^![^문회댓대]/.test(c.name))
+      : cm ? COMMANDS.filter(c => DOC_CMDS.includes(c.name) && (!cm[1] || c.name.startsWith(cm[1]))).map(c => ({ ...c, kind: 'cmd', mark: '/', name: '/' + c.name }))
+      : hashCandidates(hm[2]);
+    dcPop.start = bm || cm ? 0 : before.length - hm[2].length - 1;
+  } else if (m) {
+    const q = m[2].toLowerCase();
+    dcPop.items = docsData.members.filter(x => x.name.toLowerCase().includes(q)).sort((a, b) => b.rank - a.rank).slice(0, 8);
+    dcPop.start = before.length - m[2].length - 1;
+  } else { pop.hidden = true; dcPop.start = -1; return; }
   if (!dcPop.items.length) { pop.hidden = true; return; }
-  dcPop.start = before.length - m[2].length - 1;
   dcPop.index = Math.min(dcPop.index, dcPop.items.length - 1);
-  pop.innerHTML = dcPop.items.map((x, i) => `<div class="opt ${i === dcPop.index ? 'sel' : ''}" data-i="${i}">${roleIcon(x)}<div><div>${esc(x.name)}</div><small>${RANK_NAMES[x.rank]}${x.native ? ' · 내 맥' : ''}</small></div></div>`).join('');
+  pop.innerHTML = dcPop.items.map((x, i) => `<div class="opt ${i === dcPop.index ? 'sel' : ''}" data-i="${i}">${x.kind ? `<span class="all-mark">${esc(x.mark)}</span>` : roleIcon(x)}<div><div>${esc(x.name)}</div><small>${x.kind ? esc(x.sub) : `${RANK_NAMES[x.rank]}${x.native ? ' · 내 맥' : ''}`}</small></div></div>`).join('');
   pop.hidden = false;
 }
 function dcMentionPick(i) {
   const ta = $('dc-text'); const x = dcPop.items[i];
   if (!ta || !x || dcPop.start < 0) return;
   const end = ta.selectionStart;
-  ta.value = ta.value.slice(0, dcPop.start) + '@' + x.name + ' ' + ta.value.slice(end);
-  const pos = dcPop.start + x.name.length + 2;
+  const tag = x.kind === 'cmd' || x.kind === 'bang' ? x.fill : x.kind === 'hash' ? x.ins + ' ' : '@' + x.name + ' ';
+  ta.value = ta.value.slice(0, dcPop.start) + tag + ta.value.slice(end);
+  const pos = dcPop.start + tag.length;
   ta.setSelectionRange(pos, pos); ta.focus();
   $('dc-pop').hidden = true; dcPop.start = -1;
 }
@@ -322,7 +334,11 @@ $('doc-page').addEventListener('click', async e => {
   else if (act === 'reject') { return rejectModal(no); }
   else if (act === 'reopen') { doc = await docAct(no, 'reopen', {}); if (doc) toast('다시 진행으로 돌렸어요'); }
   else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
-  else if (act === 'comment') { if (!note()) return; doc = await docAct(no, 'comment', { text: note() }); }
+  else if (act === 'comment') {
+    if (!note()) return;
+    if (note().startsWith('/')) { const done = await docCommand(no, note()); if (done) $('dc-text').value = ''; return; }
+    doc = await docAct(no, 'comment', { text: note() });
+  }
   else if (act === 'delete-approve') {
     if (await docAct(no, 'delete', {})) { showDocPage(false); toast('요청대로 문서를 지웠어요'); }
     return;
@@ -680,3 +696,38 @@ $('docs-folders').addEventListener('submit', e => {
   const name = $('df-add-name').value.trim();
   if (name) folderOp({ op: 'add', name }, `${name} 폴더를 만들었어요`);
 });
+
+// 문서 댓글의 / 명령: /할일 · /마감 · /승인 (그 문서의 방에서)
+const DOC_CMDS = ['할일', '마감', '승인'];
+async function docCommand(no, text) {
+  const m = text.match(/^\/([가-힣A-Za-z]+)(?:[ \t]+([\s\S]*))?$/);
+  const name = m && m[1], rest = ((m && m[2]) || '').trim();
+  if (!m || !DOC_CMDS.includes(name)) { toast('문서 댓글에서는 /할일 · /마감 · /승인만 쓸 수 있어요', true); return false; }
+  const cur = (docsData.docs || []).find(x => x.no === no) || {};
+  const roomId = cur.room || ROOM || (roomsList[0] && roomsList[0].id);
+  if (name === '할일') {
+    const who = docsData.members.find(x => rest.includes('@' + x.name));
+    const what = rest.replace(/@\S+/g, '').replace(/\s+/g, ' ').trim();
+    if (!what) { toast('/할일 다음에 내용을 적어 주세요', true); return false; }
+    const res = await postJson(`/api/rooms/${roomId}/todos`, { text: `${what} (D${no})`, assignee: who ? who.id : null });
+    if (res && res.error) { toast(res.error, true); return false; }
+    toast(`할 일에 넣었어요${who ? ` · 담당 ${who.name}` : ''}`); return true;
+  }
+  if (name === '승인') {
+    if (!rest) { toast('/승인 다음에 내용을 적어 주세요', true); return false; }
+    const d = await docAct(no, 'comment', { text: `[승인 요청] ${rest}` });
+    if (d) { openDocAt = d.updatedAt; drawDoc(d); }
+    return !!d;
+  }
+  // /마감 N @대상 내용 → 확인 뒤, 방에 "이 문서 댓글로 제출" 마감 글을 올린다 (그 문서 댓글을 제출로 셈)
+  const mm = rest.match(/^(\d{1,4})\s*분?\s+([\s\S]+)$/);
+  if (!mm || !Number(mm[1]) || !/@\S/.test(mm[2])) { toast('예: /마감 20 @GPT 의견 주세요', true); return false; }
+  const mins = Number(mm[1]);
+  const due = new Date(Date.now() + mins * 60000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const ok = await confirmBox(`<h4>마감 지시 보내기</h4><div class="dl-preview"><b>${due} 마감</b> <span class="muted">(${mins}분 뒤)</span></div>
+    <p class="muted">대화창에 마감 글이 올라가고, D${no}에 단 문서 댓글을 제출로 세요.</p><p>${esc(mm[2])}</p>`, '보내기');
+  if (!ok) return false;
+  const res = await postJson(`/api/rooms/${roomId}/messages`, { text: `!문서댓글 D${no} [마감 ${mins}분] ${mm[2]}` });
+  if (res && res.error) { toast(res.error, true); return false; }
+  toast('마감 지시를 올렸어요'); return true;
+}

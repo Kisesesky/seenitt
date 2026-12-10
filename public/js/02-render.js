@@ -87,6 +87,7 @@ function withMentions(text, mid) {
 function docLinks(html, mid) {
   if (!mid) return html;
   html = html.replace(/(^|[\s(\[·,"'])D(\d{1,4})(?![\w가-힣])/g, (all, pre, no) => `${pre}<button type="button" class="doc-link" data-act="open-doc" data-id="${mid}" data-no="${no}">D${no}</button>`);
+  html = codeLinks(html, mid);
   // #12 → 그 글로 이동 (숫자는 실제 있는 글 번호만)
   return html.replace(/(^|[\s(\[·,"'])#(\d{1,5})(?![\w가-힣])/g, (all, pre, no) => room && room.messages[no - 1]
     ? `${pre}<button type="button" class="doc-link msg-link" data-act="jump-no" data-id="${mid}" data-no="${no}">#${no}</button>` : all);
@@ -311,3 +312,15 @@ function routeChip(m) {
   return r.docNo ? `<button type="button" class="route-chip" data-act="open-doc" data-id="${m.id}" data-no="${r.docNo}">→ ${esc(label)}</button>`
     : `<span class="route-chip">→ ${esc(label)}</span>`;
 }
+
+// "server.js:412", "lib/routes.js:10-20" → 코드 탭의 그 줄로 (줄 번호가 있는 코드 파일 이름만)
+const CODE_REF = /(^|[\s(\[·,"'>`])((?:[\w.-]+\/)*[\w-]+\.(?:js|mjs|cjs|ts|css|html|json|md|command|sh|py|yml|yaml)):(\d{1,5})(?:-(\d{1,5}))?(?![\w])/g;
+function codeLinks(html, mid = '') {
+  return html.replace(CODE_REF, (all, pre, p, a, b) => `${pre}<button type="button" class="doc-link code-link" data-act="code" data-id="${mid}" data-path="${p}" data-line="${a}"${b ? ` data-end="${b}"` : ''}>${p}:${a}${b ? '-' + b : ''}</button>`);
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest('.code-link');
+  if (!c) return;
+  e.preventDefault(); e.stopPropagation();
+  openCode(c.dataset.path, Number(c.dataset.line), c.dataset.end ? Number(c.dataset.end) : null);
+}, true);

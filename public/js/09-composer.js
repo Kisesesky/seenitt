@@ -48,7 +48,7 @@ function resolveCalls(text) {
 function drawCallHint(input, hint) {
   if (!room) return;
   const r = resolveCalls(input.value);
-  const bang = input.id === 'input' ? bangOf(input.value) : null;
+  const bang = bangOf(input.value);
   hint.hidden = !r.grouped && !r.unknown.length && !bang;
   hint.classList.toggle('bad', !!r.unknown.length || !!(bang && bang.unknown));
   hint.textContent = r.unknown.length ? `${r.unknown.join(', ')}: 없는 이름이에요. 보내기 전에 고쳐 주세요.`
@@ -104,7 +104,7 @@ async function loadHashDocs() {
 }
 // `#` 목록: 최근 글 번호 + 문서 번호
 function hashCandidates(q) {
-  const msgs = room.messages.map((m, i) => ({ m, no: i + 1 }))
+  const msgs = (room ? room.messages : []).map((m, i) => ({ m, no: i + 1 }))
     .filter(x => !x.m.parent && !x.m.deleted && x.m.kind === 'text' && x.m.text).slice(-40).reverse()
     .map(x => ({ kind: 'hash', name: '#' + x.no, ins: '#' + x.no, mark: '#', sub: `${nameOf(x.m.author)}: ${x.m.text.replace(/\s+/g, ' ').slice(0, 40)}` }));
   const ds = hashDocs.list.map(d => ({ kind: 'hash', name: 'D' + d.no, ins: 'D' + d.no, mark: 'D', sub: `${d.title} · ${d.status}` }));
@@ -249,7 +249,7 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
     const before = input.value.slice(0, caret);
     let items, start;
     const cm = before.match(/^\/([^\s/]*)$/); // 명령: 글 맨 앞에서만
-    const bm = input.id === 'input' && before.match(/^!([^\s!]*(?: D?\d*)?)$/); // ! 답할 곳: 글 맨 앞에서만
+    const bm = before.match(/^!([^\s!]*(?: D?\d*)?)$/); // ! 답할 곳: 글 맨 앞에서만 (댓글에서도)
     const hm = before.match(/(^|\s)#([^\s#]*)$/);
     const m = before.match(/(^|\s)@([^\s@]*)$/);
     if (bm) {
