@@ -1,7 +1,7 @@
 // ── '코드' 탭: GitHub 저장소(push한 코드)를 방 안에서 본다. 읽기 전용 ──
 // 서버가 GitHub를 대신 부르고(토큰은 서버에만), 커밋 SHA 기준으로 캐시한다.
 // 화면: 저장소 줄(브랜치 알약) · 최근 커밋 띠 · 파일 트리 · 폴더 표(+README) / 파일(빵부스러기·머리 띠·줄 번호·문법 색)
-const code = { data: null, sha: null, path: null, dir: '', lines: null, text: '', open: new Set(), filter: '', mark: null, mode: 'dir', md: 'preview' };
+const code = { data: null, sha: null, diffSha: null, diffOpen: new Set(), commitsCache: new Map(), path: null, dir: '', lines: null, text: '', open: new Set(), filter: '', mark: null, mode: 'dir', md: 'preview' };
 
 const CI = {
   dir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 6.5a1 1 0 0 1 1-1h4.6l2 2h8.4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg>',
@@ -51,7 +51,7 @@ async function loadCode(fresh = false) {
   $('code-main').innerHTML = skeleton(14);
   const q = new URLSearchParams();
   if (code.sha && !fresh) q.set('sha', code.sha);
-  if (fresh) q.set('fresh', '1');
+  if (fresh) { q.set('fresh', '1'); code.commitsCache.clear(); }
   const asked = code.sha;
   const seq = ++codeLoadSeq;
   const d = await fetch(`/api/code?${q}`).then(r => r.json()).catch(() => ({ error: '서버에 연결하지 못했어요', commits: [], tree: [] }));
@@ -75,10 +75,13 @@ function drawCodeHead() {
   $('code-branch').innerHTML = `${CI.branch}<span>${esc(d.branch || 'main')}</span>${CI.down}`;
   $('code-branch').hidden = !d.repo;
   $('code-settings').hidden = !d.canEdit;
-  const commits = d.commits || [];
+  $('code-latest').hidden = true;
+}
+function latestBarHtml() {
+  const commits = (code.data && code.data.commits) || [];
   const c = commits.find(x => x.sha === code.sha);
-  $('code-latest').hidden = !c;
-  if (c) $('code-latest').innerHTML = `<span class="cm">${esc(c.message)}</span><code>${c.short}</code><span class="muted">${esc(ago(c.at))}${c.sha === (commits[0] || {}).sha ? '' : ' · 지난 커밋'}</span><span class="cn">최근 커밋 ${commits.length}개</span>`;
+  if (!c) return '';
+  return `<button type="button" class="code-latest" data-commits="1" title="커밋 목록"><span class="cm">${esc(c.message)}</span><code>${c.short}</code><span class="muted">${esc(ago(c.at))}${c.sha === (commits[0] || {}).sha ? '' : ' · 지난 커밋'}</span><span class="cn">최근 커밋 ${commits.length}개</span></button>`;
 }
 
 // ── 파일 트리: 폴더 먼저, 이름순. 아이콘 + 들여쓰기 안내선 ──
@@ -132,7 +135,7 @@ async function showCodeDir(dir) {
   Object.keys(node.dirs).sort().forEach(n => rows.push(`<button type="button" class="cd-row" data-crumb="${esc(dir ? dir + '/' + n : n)}">${CI.dir}<span>${esc(n)}</span><span></span></button>`));
   node.files.slice().sort((a, b) => a.path.localeCompare(b.path)).forEach(x => rows.push(`<button type="button" class="cd-row" data-path="${esc(x.path)}">${CI.file}<span>${esc(x.path.split('/').pop())}</span><span class="muted">${fmtBytes(x.size || 0)}</span></button>`));
   const readme = node.files.find(x => /^readme\.(md|markdown)$/i.test(x.path.split('/').pop()));
-  $('code-main').innerHTML = `${crumbs(dir)}<div class="code-scroll" id="code-file"><div class="code-pad"><div class="cd-table">${rows.join('') || '<div class="w-empty">빈 폴더예요</div>'}</div>${readme ? `<section class="code-readme"><div class="code-fhead">${CI.file}<b>${esc(readme.path.split('/').pop())}</b></div><div class="doc-body code-mdview" id="code-readme">${skeleton(5)}</div></section>` : ''}</div></div>`;
+  $('code-main').innerHTML = `${crumbs(dir)}<div class="code-scroll" id="code-file"><div class="code-pad">${latestBarHtml()}<div class="cd-table">${rows.join('') || '<div class="w-empty">빈 폴더예요</div>'}</div>${readme ? `<section class="code-readme"><div class="code-fhead">${CI.file}<b>${esc(readme.path.split('/').pop())}</b></div><div class="doc-body code-mdview" id="code-readme">${skeleton(5)}</div></section>` : ''}</div></div>`;
   if (readme) {
     const sha = code.sha;
     const r = await fetchCodeFile(readme.path);
@@ -274,15 +277,69 @@ function highlight(src, lang) {
   return lines;
 }
 
-// ── 커밋 고르기 (브랜치 알약·커밋 띠) ──
+// ── 커밋 고르기 & 바뀐 파일 diff (브랜치 알약·커밋 띠) ──
+let commitLoadSeq = 0;
 function showCommits() {
   const d = code.data || {};
+  const commits = d.commits || [];
   code.mode = 'commits';
+  if (!code.diffSha || !commits.some(c => c.sha === code.diffSha)) {
+    code.diffSha = code.sha || (commits[0] && commits[0].sha) || null;
+    code.diffOpen.clear();
+  }
   drawCodeTree();
   document.body.classList.remove('code-tree-open');
-  $('code-main').innerHTML = `<nav class="code-crumbs"><button type="button" data-crumb="">${esc(repoName())}</button><i>/</i><b>커밋 · ${esc(d.branch || 'main')}</b></nav><div class="code-scroll" id="code-file"><div class="code-pad"><div class="cd-table">${(d.commits || []).map((c, i) => `
-    <button type="button" class="code-commit ${c.sha === code.sha ? 'on' : ''}" data-sha="${c.sha}"><span class="cm">${esc(c.message)}${i === 0 ? ' <small class="muted">최신</small>' : ''}</span><small class="muted">${esc(c.author || '')} · ${esc(ago(c.at))}</small><code>${c.short}</code></button>`).join('') || '<div class="w-empty">커밋이 없어요</div>'}</div>
+  $('code-main').innerHTML = `<nav class="code-crumbs"><button type="button" data-crumb="">${esc(repoName())}</button><i>/</i><b>커밋 · ${esc(d.branch || 'main')}</b></nav><div class="code-scroll" id="code-file"><div class="code-pad"><div class="cd-table code-commits">${commits.map((c, i) => `
+    <button type="button" class="code-commit ${c.sha === code.diffSha ? 'on' : ''}" data-diff-sha="${c.sha}"><span class="cm">${esc(c.message)}${i === 0 ? ' <small class="muted">최신</small>' : ''}</span><small class="muted">${esc(c.author || '')} · ${esc(ago(c.at))}</small><code>${c.short}</code></button>`).join('') || '<div class="w-empty">커밋이 없어요</div>'}</div>
+    <div id="code-commit-diff"></div>
     <p class="muted code-tip">줄 번호를 누르면 <code>파일:줄</code> 링크가 복사돼요(Shift로 범위). 대화창의 <code>server.js:412</code> 같은 글자를 누르면 여기로 와요.</p></div></div>`;
+  if (code.diffSha) loadCommitDiff(code.diffSha);
+}
+async function loadCommitDiff(sha, fresh = false) {
+  const box = $('code-commit-diff');
+  if (!box || !sha) return;
+  if (!fresh && code.commitsCache.has(sha)) return drawCommitDiff(code.commitsCache.get(sha));
+  box.innerHTML = `<section class="code-diff-sec"><div class="code-fhead"><b>바뀐 파일</b></div><div class="code-box">${skeleton(6)}</div></section>`;
+  const seq = ++commitLoadSeq;
+  const r = await fetch(`/api/code/commit?sha=${sha}${fresh ? '&fresh=1' : ''}`).then(res => res.json()).catch(() => ({ error: '서버에 연결하지 못했어요' }));
+  if (seq !== commitLoadSeq || code.mode !== 'commits' || code.diffSha !== sha) return;
+  if (r.error) { $('code-commit-diff').innerHTML = codeError('바뀐 파일을 불러오지 못했어요', r.error, 'commit'); return; }
+  code.commitsCache.set(sha, r);
+  drawCommitDiff(r);
+}
+function drawCommitDiff(c) {
+  const box = $('code-commit-diff');
+  if (!box || !c) return;
+  const files = c.files || [];
+  const adds = c.stats ? c.stats.additions : files.reduce((n, f) => n + (f.additions || 0), 0);
+  const dels = c.stats ? c.stats.deletions : files.reduce((n, f) => n + (f.deletions || 0), 0);
+  const patchFiles = files.filter(f => f.patch);
+  const allOpen = patchFiles.length > 0 && patchFiles.every(f => code.diffOpen.has(f.filename));
+  const stLabel = s => ({ added: '추가', removed: '삭제', renamed: '이름 변경' }[s] || '');
+  const rows = files.map(f => {
+    const open = code.diffOpen.has(f.filename);
+    const st = stLabel(f.status);
+    return `<div class="code-diff-file">
+      <button type="button" class="cdiff-row" data-diff-file="${esc(f.filename)}" aria-expanded="${open}">
+        <span class="cdiff-arr">${open ? '▾' : '▸'}</span>
+        <span class="cdiff-name">${esc(f.filename)}${f.previous_filename ? ` <small class="muted">← ${esc(f.previous_filename)}</small>` : ''}</span>
+        ${st ? `<small class="muted">${st}</small>` : ''}
+        <span class="cdiff-stat"><i class="cdiff-add">+${f.additions || 0}</i> <i class="cdiff-del">−${f.deletions || 0}</i></span>
+      </button>
+      ${open ? `<div class="cdiff-body">${f.patch ? `<pre class="cb-body diff">${diffLinesHtml(f.patch)}</pre>` : '<div class="w-empty">변경 내용이 너무 크거나 글자 파일이 아니어서 미리 볼 수 없어요</div>'}</div>` : ''}
+    </div>`;
+  }).join('');
+  box.innerHTML = `<section class="code-diff-sec">
+    <div class="code-fhead">
+      <b>바뀐 파일 ${files.length}개</b>
+      <span class="cdiff-stat"><i class="cdiff-add">+${adds}</i> <i class="cdiff-del">−${dels}</i></span>
+      <code>${esc(c.short)}</code>
+      <span class="grow"></span>
+      ${patchFiles.length ? `<button type="button" class="fh-btn" id="code-diff-all">${allOpen ? '모두 접기' : '모두 펼치기'}</button>` : ''}
+      ${c.sha !== code.sha ? `<button type="button" class="fh-btn" data-use-sha="${esc(c.sha)}">이 시점 코드 보기</button>` : ''}
+    </div>
+    <div class="code-box">${rows || '<div class="w-empty">바뀐 파일이 없어요</div>'}</div>
+  </section>`;
 }
 
 // ── 이벤트 ──
@@ -290,9 +347,37 @@ let codeLastLine = null;
 $('code-main').addEventListener('click', async e => {
   const t = e.target;
   const retry = t.closest('[data-retry]');
-  if (retry) return retry.dataset.retry === 'load' ? loadCode(true) : showCodeFile(code.path, null, null, false, true);
-  const c = t.closest('[data-sha]');
-  if (c) { code.sha = c.dataset.sha; return loadCode(); }
+  if (retry) {
+    if (retry.dataset.retry === 'commit') return loadCommitDiff(code.diffSha, true);
+    return retry.dataset.retry === 'load' ? loadCode(true) : showCodeFile(code.path, null, null, false, true);
+  }
+  if (t.closest('[data-commits]')) return showCommits();
+  const c = t.closest('[data-diff-sha]');
+  if (c) {
+    code.diffSha = c.dataset.diffSha;
+    code.diffOpen.clear();
+    $('code-main').querySelectorAll('.code-commit').forEach(el => el.classList.toggle('on', el.dataset.diffSha === code.diffSha));
+    const p = loadCommitDiff(code.diffSha);
+    const diffBox = $('code-commit-diff');
+    if (diffBox) diffBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return p;
+  }
+  const use = t.closest('[data-use-sha]');
+  if (use) { code.sha = use.dataset.useSha; return loadCode(); }
+  const df = t.closest('[data-diff-file]');
+  if (df) {
+    const name = df.dataset.diffFile;
+    if (code.diffOpen.has(name)) code.diffOpen.delete(name); else code.diffOpen.add(name);
+    return drawCommitDiff(code.commitsCache.get(code.diffSha));
+  }
+  if (t.closest('#code-diff-all')) {
+    const cur = code.commitsCache.get(code.diffSha);
+    if (!cur) return;
+    const patchFiles = (cur.files || []).filter(f => f.patch);
+    const allOpen = patchFiles.length > 0 && patchFiles.every(f => code.diffOpen.has(f.filename));
+    if (allOpen) code.diffOpen.clear(); else patchFiles.forEach(f => code.diffOpen.add(f.filename));
+    return drawCommitDiff(cur);
+  }
   const cr = t.closest('[data-crumb]');
   if (cr) return showCodeDir(cr.dataset.crumb);
   const fp = t.closest('[data-path]');

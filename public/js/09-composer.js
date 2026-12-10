@@ -82,6 +82,9 @@ const BANG_BASE = [
   { name: '!대화창', sub: 'AI가 대화창에 새 글로 답해요' },
   { name: '!댓글', sub: 'AI가 이 글의 댓글로 답해요' },
   { name: '!문서', sub: 'AI가 문서로 써요 · !문서:폴더 로 폴더 지정' },
+  { name: '!공유', sub: '결재 없는 공유 문서로 써요 · !공유:폴더' },
+  { name: '!참고', sub: '결재 없는 참고 문서로 써요 · !참고:폴더' },
+  { name: '!안건', sub: '결재 없는 안건 문서로 써요 · !안건:폴더' },
   { name: '!회의', sub: '회의 문서를 하나 열고, 모두의 답을 그 문서 댓글로 모아요' },
   { name: '!문서댓글 D', sub: '정한 문서의 문서 댓글로 답해요 · 예: !문서댓글 D21' },
 ];
@@ -100,6 +103,12 @@ function bangClassify(tok, after) {
     if (!d) return { unknown: '!문서댓글 (문서 번호를 적어 주세요)' };
     if (hashDocs.nos && hashDocs.nos.size && !hashDocs.nos.has(Number(d[1]))) return { unknown: `!문서댓글 D${d[1]}`, why: `D${d[1]}: 없는 문서예요.`, used: d[0].length };
     return { label: `→ 문서댓글 D${d[1]}`, chip: `D${d[1]} 문서 댓글로 답받기`, used: d[0].length };
+  }
+  const na = tok.match(/^(공유|참고|안건)(?:[:：](.+))?$/);
+  if (na) {
+    const f = na[2] ? na[2].trim() : '일반';
+    if (na[2] && !folderList().includes(f)) return { unknown: `!${tok}` };
+    return { label: `→ ${na[1]}${f !== '일반' ? ` (${f})` : ''}`, chip: `결재 없는 ${na[1]} 문서로 답받기${f !== '일반' ? ` · ${f} 폴더` : ''}`, used: 0 };
   }
   const f = tok === '문서' ? '일반' : /^문서[:：]/.test(tok) ? tok.slice(3) : tok;
   if (f === '회의' || f === meetingName()) return { label: '→ 회의 문서', chip: '회의 문서를 열고 문서 댓글로 모으기', used: 0 };
@@ -498,10 +507,15 @@ const threadComposer = makeComposer({
 async function refresh() {
   try {
     if (docsOn) {
-      const res = await fetch('/api/docs');
+      const q = docsRev ? `?since=${encodeURIComponent(docsRev)}` : '';
+      const res = await fetch('/api/docs' + q);
       if (res.status === 401) { location.href = '/login'; return; }
-      docsData = await res.json();
-      renderDocs();
+      const d = await res.json();
+      if (!d.same) {
+        docsData = d;
+        docsRev = String(d.rev || '');
+        renderDocs();
+      }
       // 왼쪽 방 목록은 가끔만 새로 받는다
       if (!roomsList.length || Date.now() - docsRoomsAt > 10000) {
         docsRoomsAt = Date.now();
@@ -518,14 +532,31 @@ async function refresh() {
       checkMention(home.lastMention);
       return;
     }
-    const res = await fetch(`/api/rooms/${ROOM}`);
+    const useDelta = room && room.id === ROOM && roomRev;
+    const url = useDelta ? `/api/rooms/${ROOM}?after=${room.messages.length}&since=${encodeURIComponent(roomRev)}` : `/api/rooms/${ROOM}`;
+    const res = await fetch(url);
     if (res.status === 401) { location.href = '/login'; return; }
     if (res.status === 404) { // 지워졌거나 없는 방 → 첫 방으로
       const list = await (await fetch('/api/rooms')).json();
       if (list.length && list[0].id !== ROOM) { ROOM = ''; switchRoom(list[0].id); }
       return;
     }
-    render(await res.json());
+    const data = await res.json();
+    if (data.same) {
+      if (data.rev) roomRev = String(data.rev);
+      online(true);
+      return;
+    }
+    if (data.delta && room && room.id === ROOM) {
+      const msgs = room.messages.slice();
+      for (const u of (data.updated || [])) if (u.index >= 0 && u.index < msgs.length) msgs[u.index] = u.msg;
+      if (data.added && data.added.length) msgs.push(...data.added);
+      const merged = { ...room, ...data, messages: msgs };
+      delete merged.delta; delete merged.added; delete merged.updated; delete merged.total;
+      render(merged);
+    } else {
+      render(data);
+    }
     mainComposer.redraw();
     threadComposer.redraw();
     online(true);

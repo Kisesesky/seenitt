@@ -72,8 +72,19 @@ if (location.hash === '#docs' || (!location.hash.replace('#', '') && ui.view ===
   $('home').hidden = false;
 }
 loadHashDocs().then(() => { logKey = ""; });
-checkAgents().then(refresh);
-setInterval(refresh, 1500);
+let refreshTimer = null;
+function scheduleRefresh() {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    await refresh();
+    scheduleRefresh();
+  }, document.hidden ? 10000 : 1500);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh();
+  scheduleRefresh();
+});
+checkAgents().then(() => refresh().then(scheduleRefresh));
 setInterval(checkAgents, 60000);
 
 // ── 2단계 뼈대: 왼쪽 '나를 부른 글', 헤더 ⋯ 메뉴, 띠 하나로, 보기 탭 위치 ──

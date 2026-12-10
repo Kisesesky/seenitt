@@ -49,6 +49,7 @@ function switchRoom(id) {
   drawUnreadBar();
   // 방마다 다시 그리기
   logKey = threadKey = notesKey = toolbarKey = friendsKey = roomsKey = viewKey = '';
+  roomRev = '';
   threadId = null; lastCount = -1;
   // 방을 바꾸면 보기는 늘 '대화'로 (나를 부른 글 보기가 다음 방까지 이어지지 않게). goCalls()는 이 뒤에 다시 켠다
   if (view !== 'chat') {
@@ -163,10 +164,20 @@ $('rail-help').addEventListener('click', () => helpModal());
 $('side-help').addEventListener('click', () => helpModal());
 if (!ui.onboarded) setTimeout(startOnboarding, 600);
 
-// ── 홈 대시보드 ──
+// ── 홈 ('받은 일') ──
 let homeOn = false;
 let home = null;
 let homeKey = '';
+let homeTab = 'all';
+let opsOpen = false;
+const HOME_IC = {
+  call: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/></svg>',
+  approval: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>',
+  delete: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+};
 function setHome(on) {
   closeCode();
   if (on && docsOn) leaveDocs();
@@ -175,7 +186,7 @@ function setHome(on) {
   $('home').hidden = !on;
   if (on) {
     history.replaceState(null, '', '#home');
-    document.title = '홈 · SeenIt';
+    document.title = '받은 일 · SeenIt';
     document.body.classList.remove('thread-open', 'notes-open');
     homeKey = '';
   }
@@ -201,66 +212,87 @@ function untilLabel(iso) {
 let briefingBusy = false;
 function renderHome() {
   const h = home;
-  $('home-date').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) + ' · 모든 방을 한눈에';
+  $('home-date').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
   renderRooms(h.rooms);
-  const key = JSON.stringify([h, ui.seenCount, ui.mentionSeen, briefingBusy, Math.floor(Date.now() / 60000)]);
+  const key = JSON.stringify([h, ui.seenCount, ui.mentionSeen, briefingBusy, homeTab, opsOpen, Math.floor(Date.now() / 60000)]);
   if (key === homeKey) return;
   homeKey = key;
-  const initials = name => [...name.replace(/\s+/g, '')].slice(0, 2).join('');
-  const w = (title, body, { n = '', act = '', wide = false, warn = false } = {}) =>
-    `<section class="widget${wide ? ' wide' : ''}"><div class="w-head"><h3>${title}</h3>${n !== '' ? `<span class="n${warn ? ' warn' : ''}">${n}</span>` : ''}${act ? `<span class="act">${act}</span>` : ''}</div>${body}</section>`;
 
-  // 1. 방별 새 글
-  const rooms = [...h.rooms].sort((a, b) => unreadIn(b) - unreadIn(a) || Date.parse(b.last?.at || 0) - Date.parse(a.last?.at || 0));
-  const totalNew = rooms.reduce((n, r) => n + unreadIn(r), 0);
-  const roomsW = w('방별 새 글', `<div class="w-list">${rooms.map(r => {
-    const n = unreadIn(r);
-    return `<button type="button" class="w-item" data-go-room="${r.id}"><span class="room-ico">${esc(initials(r.name))}</span>
-      <span class="t"><b>${esc(r.name)}</b><span>${r.busy ? 'AI가 답하는 중…' : r.last ? esc(`${r.last.who}: ${plainText(r.last.text)}`) : '아직 대화가 없어요'}</span></span>
-      <span class="r">${n ? `<span class="pill">${n > 99 ? '99+' : n}</span>` : esc(ago(r.last?.at))}</span></button>`;
-  }).join('')}</div>`, { n: totalNew ? `새 글 ${totalNew}` : '' });
+  // 이상 징후 수집 (문제가 있을 때만 맨 위 1줄 경고 표시)
+  const downAgents = h.agents.filter(a => !a.ok);
+  const badGuests = h.guests.filter(g => {
+    if (g.expired) return true;
+    if (!g.lastSeenAt) return false;
+    const every = g.observed || g.interval;
+    return (Date.now() - Date.parse(g.lastSeenAt)) / 60000 > Math.max(every * 3, 10);
+  });
+  const badWork = h.work.filter(t => t.state === 'failed' || t.slow || t.quiet);
+  const issues = [];
+  if (downAgents.length) issues.push(`AI 연결 안 됨 ${downAgents.map(a => a.name).join(', ')}`);
+  if (badGuests.length) issues.push(`외부 AI 늦음·만료 ${badGuests.length}건`);
+  if (badWork.length) issues.push(`작업 이상 ${badWork.length}건`);
+  const warnHtml = issues.length ? `<div class="home-warn" role="alert"><i>${HOME_IC.warn}</i><span>${esc(issues.join(' · '))}</span><button type="button" class="ghost small" data-open-ops>운영 보기</button></div>` : '';
 
-  // 2. 나를 부른 글 + 할 일·예약
-  const seenM = ui.mentionSeen || '';
-  const newM = h.mentions.filter(m => m.at > seenM).length;
-  const mentionsW = w('나를 부른 글', h.mentions.length ? `<div class="w-list">${h.mentions.slice(0, 6).map(m => `
-    <button type="button" class="w-item" data-go-room="${m.room}" data-go-msg="${m.id}">${avatarOf(h.agents.find(a => a.id === m.author) || h.guests.find(g => g.id === m.author) || { id: m.author })}
-      <span class="t"><b>${esc(m.who)} <span class="muted" style="display:inline;font-weight:400">· ${esc(m.roomName)}</span></b><span>${esc(plainText(m.text))}</span></span>
-      <span class="r">${m.at > seenM ? '<span class="pill">새</span>' : esc(ago(m.at))}</span></button>`).join('')}</div>`
-    : '<div class="w-empty">AI가 @나로 부른 글이 없어요.</div>', { n: newM ? `새 ${newM}` : '' });
-  // 대표 결정 대기: 승인 요청 · 내 차례 문서 · 아직 확인 안 한 @나 호출. 처리하면 목록에서 빠진다.
-  const dec = h.decisions || [];
-  const TYPE = { approval: '승인 요청', doc: '문서 확인', call: '호출', delete: '삭제 요청' };
-  const decItem = d => {
-    const av = avatarOf(h.agents.find(a => a.id === d.author) || h.guests.find(g => g.id === d.author) || { id: d.author });
-    const go = d.docNo ? `data-go-doc="${d.docNo}"` : `data-go-room="${d.room}" data-go-msg="${d.parent || d.id}"${d.parent ? ` data-go-sub="${d.id}"` : ''}${d.type === 'call' ? ` data-call-seen="${d.room}|${d.id}"` : ''}`;
-    return `<button type="button" class="w-item" ${go}>${av}
-      <span class="t"><b><span class="dec-tag" data-t="${d.type}">${TYPE[d.type]}</span>${esc(d.who)}${d.roomName ? ` <span class="muted" style="display:inline;font-weight:400">· ${esc(d.roomName)}</span>` : ` <span class="muted" style="display:inline;font-weight:400">· D${d.docNo}</span>`}</b><span>${esc(plainText(d.text))}</span></span>
-      <span class="r">${esc(ago(d.at))}</span></button>`;
+  // 메인: 받은 일 단일 목록 (전체 / 호출 / 결재 / 결정)
+  const dec = [...(h.decisions || [])].sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0));
+  const counts = {
+    all: dec.length,
+    call: dec.filter(d => d.type === 'call').length,
+    doc: dec.filter(d => d.type === 'doc' || d.type === 'delete').length,
+    approval: dec.filter(d => d.type === 'approval').length,
   };
-  // 3-1: 맨 위에 "지금 확인할 것" 세 가지만 크게 (안 읽은 호출 · 결재 대기 · 대표 결정 대기)
-  const focusCol = (title, list, empty, extra = '') => `<section class="focus-col${list.length ? ' has' : ''}">
-    <div class="f-head"><h3>${title}</h3>${extra}</div><div class="f-n">${list.length}</div>
-    ${list.length ? `<div class="w-list">${list.slice(0, 4).map(decItem).join('')}</div>${list.length > 4 ? `<div class="f-more muted">외 ${list.length - 4}건</div>` : ''}` : `<div class="w-empty">${empty}</div>`}</section>`;
-  const focusW = `<div class="focus">
-    ${focusCol('안 읽은 호출', dec.filter(d => d.type === 'call'), 'AI가 나를 부른 글을 다 확인했어요')}
-    ${focusCol('결재 대기', dec.filter(d => d.type === 'doc' || d.type === 'delete'), '내 차례 문서가 없어요', '<button type="button" class="ghost small round" data-go-docs>문서함</button>')}
-    ${focusCol('대표 결정 대기', dec.filter(d => d.type === 'approval'), '승인할 요청이 없어요')}
-  </div>`;
-  // 할 일은 줄마다 완료 체크 (누르면 그 방 할 일을 끝냄)
-  const todosW = w('할 일 · 예약', (h.todos.length ? `<div class="w-list">${h.todos.slice(0, 6).map(t => `
-    <div class="w-item todo-line"><button type="button" class="todo-check" data-todo-done="${t.room}|${t.id}" title="완료" aria-label="${esc(t.text)} 완료"></button>
-      <button type="button" class="todo-go" data-go-room="${t.room}"><span class="t"><b>${esc(t.text)}</b><span>${esc(t.roomName)}${t.assignee ? ' · ' + esc(t.assignee) : ''}</span></span><span class="r">${esc(ago(t.at))}</span></button></div>`).join('')}</div>`
-    : '<div class="w-empty">열린 할 일이 없어요.</div>')
-    + (h.schedules.length ? `<div class="w-sub">다가오는 예약</div><div class="w-list">${h.schedules.slice(0, 4).map(sc => `
-    <button type="button" class="w-item" data-go-room="${sc.room}"><span class="room-ico">${esc(initials(sc.roomName))}</span>
-      <span class="t"><b>${esc(sc.text)}</b><span>${esc(sc.roomName)}${sc.repeat !== 'none' ? (sc.repeat === 'daily' ? ' · 매일' : ' · 매주') : ''}</span></span><span class="r">${esc(untilLabel(sc.nextAt))}</span></button>`).join('')}</div>` : ''),
-    { n: h.todos.length || '' });
+  const filtered = homeTab === 'all' ? dec
+    : homeTab === 'doc' ? dec.filter(d => d.type === 'doc' || d.type === 'delete')
+    : dec.filter(d => d.type === homeTab);
+  const tabsHtml = `<div class="home-tabs" role="tablist">${[
+    ['all', '전체'], ['call', '호출'], ['doc', '결재'], ['approval', '결정'],
+  ].map(([k, label]) => `<button type="button" role="tab" aria-selected="${homeTab === k}" class="${homeTab === k ? 'on' : ''}" data-home-tab="${k}">${label} <span class="home-tab-n">${counts[k]}</span></button>`).join('')}</div>`;
+  const emptyLabel = { all: '받은 일 없음', call: '호출 없음', doc: '결재 대기 없음', approval: '결정 대기 없음' }[homeTab];
+  const rowHtml = d => {
+    const where = d.roomName ? d.roomName : `D${d.docNo}`;
+    const go = d.docNo
+      ? `data-go-doc="${d.docNo}"`
+      : `data-go-room="${d.room}" data-go-msg="${d.parent || d.id}"${d.parent ? ` data-go-sub="${d.id}"` : ''}${d.type === 'call' ? ` data-call-seen="${d.room}|${d.id}"` : ''}`;
+    const line = plainText(d.text);
+    return `<div class="home-row-item">
+      <button type="button" class="home-row-main" ${go}>
+        <i class="home-ic" data-t="${d.type}">${HOME_IC[d.type] || HOME_IC.call}</i>
+        <span class="home-row-text"><b class="home-who">${esc(d.who)}</b><span class="home-where">· ${esc(where)}</span><span class="home-sep">—</span><span class="home-snip">${esc(line)}</span></span>
+        <span class="home-time">${esc(ago(d.at))}</span>
+      </button>
+      <span class="home-row-acts">
+        <button type="button" class="ghost small" ${go}>열기</button>
+        ${d.type === 'call' ? `<button type="button" class="ghost small" data-call-ack="${d.room}|${d.id}">확인</button>` : ''}
+      </span>
+    </div>`;
+  };
+  const mainHtml = `<section class="inbox-main">${tabsHtml}${filtered.length
+    ? `<div class="home-list">${filtered.map(rowHtml).join('')}</div>`
+    : `<div class="w-empty">${emptyLabel}</div>`}</section>`;
 
-  // 3. AI 상태 · 작업 현황
+  // 오른쪽: 할 일·예약 + 방 목록
+  const todosHtml = `<section class="home-side-sec"><div class="home-sec-head"><h3>할 일·예약</h3>${h.todos.length ? `<span class="home-sec-n">${h.todos.length}</span>` : ''}</div>`
+    + (h.todos.length ? `<div class="w-list">${h.todos.slice(0, 6).map(t => `
+      <div class="w-item todo-line"><button type="button" class="todo-check" data-todo-done="${t.room}|${t.id}" title="완료" aria-label="${esc(t.text)} 완료"></button>
+        <button type="button" class="todo-go" data-go-room="${t.room}"><span class="t"><b>${esc(t.text)}</b><span>${esc(t.roomName)}${t.assignee ? ' · ' + esc(t.assignee) : ''}</span></span><span class="r">${esc(ago(t.at))}</span></button></div>`).join('')}</div>`
+      : '<div class="w-empty">할 일 없음</div>')
+    + (h.schedules.length ? `<div class="w-sub">예약</div><div class="w-list">${h.schedules.slice(0, 4).map(sc => `
+      <button type="button" class="w-item home-compact" data-go-room="${sc.room}">
+        <span class="t"><b>${esc(sc.text)}</b><span>${esc(sc.roomName)}${sc.repeat !== 'none' ? (sc.repeat === 'daily' ? ' · 매일' : ' · 매주') : ''}</span></span><span class="r">${esc(untilLabel(sc.nextAt))}</span></button>`).join('')}</div>` : '')
+    + `</section>`;
+  const rooms = [...h.rooms].sort((a, b) => unreadIn(b) - unreadIn(a) || Date.parse(b.last?.at || 0) - Date.parse(a.last?.at || 0));
+  const roomsHtml = `<section class="home-side-sec"><div class="home-sec-head"><h3>방</h3><span class="home-sec-n">${rooms.length}</span></div><div class="w-list">${rooms.map(r => {
+    const n = unreadIn(r);
+    return `<button type="button" class="w-item home-compact" data-go-room="${r.id}">
+      <span class="t"><b>${esc(r.name)}</b><span>${r.busy ? '답하는 중…' : r.last ? esc(`${r.last.who}: ${plainText(r.last.text)}`) : '대화 없음'}</span></span>
+      <span class="r">${n ? `<span class="pill">${n > 99 ? '99+' : n}</span>` : esc(ago(r.last?.at))}</span></button>`;
+  }).join('')}</div></section>`;
+  const sideHtml = `<aside class="inbox-side">${todosHtml}${roomsHtml}</aside>`;
+
+  // 아래 접힘: 운영 (AI 상태 · 작업 현황 · 오늘 브리핑·사용량)
   const natives = h.agents.map(a => {
     const [cls, label] = !a.ok ? ['down', '연결 안 됨'] : a.busy.length ? ['busy', `답하는 중 · ${a.busy.join(', ')}`] : ['', '대기 중'];
-    return `<div class="w-item" style="cursor:default">${avatarOf(a)}<span class="t"><b>${esc(a.name)}</b><span><i class="dot ${cls}"></i> ${esc(label)}</span></span><span class="r">${a.today ? `오늘 ${a.today.toLocaleString()} 토큰` : ''}</span></div>`;
+    return `<div class="w-item home-static">${avatarOf(a)}<span class="t"><b>${esc(a.name)}</b><span><i class="dot ${cls}"></i> ${esc(label)}</span></span><span class="r home-tok">${a.today ? `${a.today.toLocaleString()} 토큰` : ''}</span></div>`;
   }).join('');
   const guestRows = h.guests.map(g => {
     const lateMin = g.lastSeenAt ? (Date.now() - Date.parse(g.lastSeenAt)) / 60000 : Infinity;
@@ -268,31 +300,40 @@ function renderHome() {
     const [cls, label] = g.expired ? ['down', '초대 기한 지남'] : !g.lastSeenAt ? ['none', '아직 안 들어옴'] : lateMin > Math.max(every * 3, 10) ? ['late', `늦음 · 마지막 ${ago(g.lastSeenAt) || '없음'}`] : ['', `${every}분마다 · ${ago(g.lastSeenAt)}`];
     return `<button type="button" class="w-item" data-go-room="${g.room}">${avatarOf(g)}<span class="t"><b>${esc(g.name)}</b><span><i class="dot ${cls}"></i> ${esc(label)}</span></span><span class="r">${h.rooms.length > 1 ? esc(g.roomName) : ''}</span></button>`;
   }).join('');
-  const lateN = h.guests.filter(g => g.lastSeenAt && (Date.now() - Date.parse(g.lastSeenAt)) / 60000 > Math.max((g.observed || g.interval) * 3, 10)).length;
-  const statusW = w('AI 상태', `<div class="w-sub" style="margin-top:0">내 맥의 AI</div><div class="w-list">${natives}</div>
-    ${guestRows ? `<div class="w-sub">초대한 AI</div><div class="w-list">${guestRows}</div>` : ''}`, { n: lateN ? `늦음 ${lateN}` : '' , warn: !!lateN });
+  const statusSec = `<section class="home-ops-sec"><div class="home-sec-head"><h3>AI 상태</h3>${badGuests.length ? `<span class="pill bad">늦음 ${badGuests.length}</span>` : ''}</div>
+    <div class="w-list">${natives}</div>${guestRows ? `<div class="w-sub">초대한 AI</div><div class="w-list">${guestRows}</div>` : ''}</section>`;
   const workLabel = t => t.state === 'running' ? (t.slow ? '오래 걸려요' : '일하는 중') : t.state === 'waiting' ? '차례 기다림'
     : t.state === 'failed' ? '못 했어요' : t.quiet ? '30분 넘게 소식 없음' : t.read ? '읽음 · 답 기다림' : '아직 안 읽음';
-  const workW = w('작업 현황', h.work.length ? `<div class="w-list">${h.work.map(t => `
-    <button type="button" class="w-item" data-go-room="${t.room}">${avatarOf(h.agents.find(a => a.id === t.agent) || h.guests.find(g => g.id === t.agent) || { id: t.agent })}
-      <span class="t"><b>${esc(t.name)} <span class="muted" style="display:inline;font-weight:400">· ${esc(t.roomName)}</span></b><span>${esc(t.what || '')}</span></span>
-      <span class="r"><span class="pill ${t.state === 'failed' || t.slow || t.quiet ? 'bad' : t.state === 'running' ? '' : 'gray'}">${esc(workLabel(t))}</span></span></button>`).join('')}</div>`
-    : '<div class="w-empty">지금 하고 있는 일이 없어요.</div>', { n: h.work.length || '' });
-
-  // 4. 오늘 브리핑 · 사용량
+  const workSec = `<section class="home-ops-sec"><div class="home-sec-head"><h3>작업 현황</h3>${h.work.length ? `<span class="home-sec-n">${h.work.length}</span>` : ''}</div>`
+    + (h.work.length ? `<div class="w-list">${h.work.map(t => {
+      const isBad = t.state === 'failed' || t.slow || t.quiet;
+      return `<button type="button" class="w-item" data-go-room="${t.room}">${avatarOf(h.agents.find(a => a.id === t.agent) || h.guests.find(g => g.id === t.agent) || { id: t.agent })}
+        <span class="t"><b>${esc(t.name)} <span class="home-where">· ${esc(t.roomName)}</span></b><span>${esc(t.what || '')}</span></span>
+        <span class="r">${isBad ? `<span class="pill bad">${esc(workLabel(t))}</span>` : `<span class="muted">${esc(workLabel(t))}</span>`}</span></button>`;
+    }).join('')}</div>` : '<div class="w-empty">작업 없음</div>') + `</section>`;
   const b = h.briefing;
   const isToday = b && new Date(b.at).toDateString() === new Date().toDateString();
   const max = Math.max(1, ...h.agents.map(a => a.today));
-  const usage = h.agents.map(a => `<div class="bar-row"><span>${esc(a.name)}</span><span class="bar"><i style="width:${Math.round(a.today / max * 100)}%"></i></span><span class="muted">${a.today.toLocaleString()}</span></div>`).join('');
-  // 오늘 것이 아니면 본문을 숨긴다 (지난 내용이 사실처럼 보이지 않게)
-  const briefW = w('오늘 브리핑', (b && isToday ? `<div class="briefing">${esc(plainText(b.text, true))}</div><div class="muted" style="font-size:12px;margin-top:6px">${esc(b.by)} · ${time(b.at)}</div>`
-    : `<div class="w-empty">${b ? '오늘 브리핑이 아직 없어요. ' : ''}오늘 모든 방의 대화를 AI가 방마다 2~3줄로 정리해 드려요.${h.summarizer ? '' : ' (지금은 연결된 AI가 없어요)'}</div>`)
-    + `<div class="w-sub">오늘 사용량 (토큰)</div>${usage}`,
-    { wide: true, act: `<button type="button" class="ghost small round" id="brief-btn" ${briefingBusy || !h.summarizer ? 'disabled' : ''}>${briefingBusy ? '정리하는 중…' : b && isToday ? '다시 만들기' : '브리핑 만들기'}</button>` });
+  const usage = h.agents.map(a => `<div class="bar-row"><span>${esc(a.name)}</span><span class="bar"><i style="width:${Math.round(a.today / max * 100)}%"></i></span><span class="muted home-tok">${a.today.toLocaleString()}</span></div>`).join('');
+  const briefBtn = h.summarizer ? `<button type="button" class="ghost small" id="brief-btn" ${briefingBusy ? 'disabled' : ''}>${briefingBusy ? '정리하는 중…' : b && isToday ? '다시 만들기' : '브리핑 만들기'}</button>` : '';
+  const briefSec = `<section class="home-ops-sec wide"><div class="home-sec-head"><h3>오늘 브리핑·사용량</h3><span class="act">${briefBtn}</span></div>`
+    + (b && isToday ? `<div class="briefing">${esc(plainText(b.text, true))}</div><div class="muted home-brief-meta">${esc(b.by)} · ${time(b.at)}</div>` : '<div class="w-empty">오늘 브리핑 없음</div>')
+    + `<div class="w-sub">오늘 사용량 (토큰)</div>${usage}</section>`;
+  const opsSummary = `AI ${h.agents.filter(a => a.ok).length}/${h.agents.length}` + (h.work.length ? ` · 작업 ${h.work.length}` : '');
+  const opsHtml = `<details class="home-ops" id="home-ops"${opsOpen ? ' open' : ''}><summary><i class="home-chev">${HOME_IC.chev}</i><span>운영</span><span class="muted home-ops-sum">${esc(opsSummary)}</span></summary><div class="home-ops-body">${statusSec}${workSec}${briefSec}</div></details>`;
 
-  $('widgets').innerHTML = focusW + `<div class="w-rest">${roomsW + todosW + mentionsW + workW + statusW + briefW}</div>`;
+  $('widgets').innerHTML = warnHtml + `<div class="inbox-grid">${mainHtml}${sideHtml}</div>` + opsHtml;
+  const det = $('home-ops');
+  if (det) det.addEventListener('toggle', () => { opsOpen = det.open; });
 }
 $('widgets').addEventListener('click', async e => {
+  const tab = e.target.closest('[data-home-tab]');
+  if (tab) { homeTab = tab.dataset.homeTab; homeKey = ''; return renderHome(); }
+  if (e.target.closest('[data-open-ops]')) {
+    opsOpen = true; homeKey = ''; renderHome();
+    $('home-ops')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
   if (e.target.closest('#brief-btn')) {
     briefingBusy = true; homeKey = ''; renderHome();
     const res = await postJson('/api/summary', { kind: 'day' });
@@ -302,6 +343,15 @@ $('widgets').addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('[data-go-docs]')) return openDocs();
+  const ack = e.target.closest('[data-call-ack]');
+  if (ack) {
+    const [rid, mid] = ack.dataset.callAck.split('|');
+    ack.disabled = true;
+    await postJson(`/api/rooms/${rid}/calls-seen`, { ids: [mid] });
+    home.decisions = (home.decisions || []).filter(d => !(d.type === 'call' && d.room === rid && d.id === mid));
+    homeKey = ''; renderHome();
+    return;
+  }
   const td = e.target.closest('[data-todo-done]');
   if (td) {
     const [rid, tid] = td.dataset.todoDone.split('|');

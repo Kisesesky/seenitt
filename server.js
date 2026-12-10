@@ -71,11 +71,14 @@ function newTask(roomId, agentId, extra, opts) {
   // 끝난 작업은 최근 것만 남긴다
   const done = list.filter(x => x.state !== 'waiting' && x.state !== 'running');
   if (done.length > TASK_KEEP) list.splice(list.indexOf(done[0]), 1);
+  runtimeRev++;
   return t;
 }
 
+let runtimeRev = 1;
 function setStatus(roomId, agentId, value) {
   status[roomId] = status[roomId] || {};
+  if (status[roomId][agentId] !== value) runtimeRev++;
   status[roomId][agentId] = value;
 }
 
@@ -224,7 +227,7 @@ function onGuestMessageOnce(roomId, guestId, text, replyNo, reqId, opts = {}) {
 const { allMembers, memberIds, ga, nameOfAny, announceDoc, docMentions, runDocCommands, docsNote, members, membersNote, APPROVAL, approvalText, deadlineStatus } =
   require('./lib/room-flow')({ store, docs, agents, notify, displayName, askAgent, systemNote });
 const docsApi = require('./lib/docs-api')({ askAgent, docs, readBody, store, systemNote, nameOfAny, allMembers, announceDoc, docMentions, memberIds, ga, sendJson });
-const roomMessages = require('./lib/room-messages')({ APPROVAL, REACTIONS, UPLOAD_DIR, approvalText, crypto, displayName, docs, fs, memberNote, nameOfAny, path, postAsMe, readBody, roomView, sendJson, status, store, systemNote });
+const roomMessages = require('./lib/room-messages')({ APPROVAL, REACTIONS, UPLOAD_DIR, approvalText, crypto, displayName, docs, fs, memberNote, nameOfAny, path, postAsMe, readBody, roomDeltaView, roomStateRev, roomView, sendJson, status, store, systemNote });
 const roomAdmin = require('./lib/room-admin')({ APP_KEYS, AVATAR_DIR, EXT_PORT, INTERVALS, INVITE_DAYS, access, askAgent, cleanLook, cli, crypto, debates, displayName, fs, memberNote, members, notes, onGuestMessage, path, readBody, roomView, roomsSummary, sendJson, store, systemNote, tasks, tunnel });
 
 // 초대 AI의 코드 읽기: 이미 받아 둔 GitHub 캐시만 쓴다 (새로 고침 없음, 토큰은 넘기지 않음)
@@ -516,20 +519,32 @@ function routeReply(roomId, authorId, parts, dc, target) {
   const r = target.msg.route;
   const done = (dc && dc.results) || [];
   const placed = done.some(x => x.ok !== false && (
-    (r.kind === 'doc' && (x.action === '작성' || x.action === '초안'))
+    (r.kind === 'doc' && ['작성', '초안', '공유', '참고', '안건'].includes(x.action))
     || ((r.kind === 'meeting' || r.kind === 'doccomment') && x.action === '댓글' && x.no === r.docNo)));
   const out = [];
   out.docNos = [];
   if (r.docNo && (r.kind === 'meeting' || r.kind === 'doccomment')) out.docNos.push(r.docNo);
   for (const x of done) if (x.ok !== false && x.no && !out.docNos.includes(x.no)) out.docNos.push(x.no);
+  const alreadyFromTarget = r.kind === 'doc' && target.msg.id
+    && docs.list().some(d => d.author === authorId && d.source && d.source.msgId === target.msg.id);
+  const shortAck = t => {
+    const s = String(t || '').trim();
+    if (!s || s.includes('\n') || s.length > 36) return false;
+    return /^(네|예|넵|확인|알겠|완료|감사|좋아|고마|오케이|ok|ㅇㅋ|수고|잘\s*알겠)/i.test(s) || /^D\d+\s*(올렸|작성|제출|완료)/i.test(s);
+  };
   for (const p of parts) {
     const free = !p.reply || p.reply === target.no;
     if (!free) { out.push(p); continue; }
     if (r.kind === 'chat') { out.push({ reply: null, text: p.text, top: true }); continue; }
     if (r.kind === 'comment') { out.push({ reply: target.no, text: p.text }); continue; }
     if (placed) continue; // 이미 문서·문서 댓글로 남겼으면 대화창 덧말은 버린다
-    if (r.kind === 'doc') { // 대표님이 문서로 정했으면 길이와 상관없이 문서로
-      const res = runDocCommands(roomId, authorId, `[문서 작성] ${routes.cleanTitle(p.text)}\n${p.text}`, { folder: r.folder, source: target.msg.id });
+    if (r.kind === 'doc') {
+      if ((alreadyFromTarget && /^\s*D\d+\s*(올렸|작성|제출)/i.test(p.text || '')) || shortAck(p.text)) {
+        out.push(p);
+        continue;
+      }
+      const cmd = r.noApproval ? `[문서 ${r.noApproval}]` : '[문서 작성]';
+      const res = runDocCommands(roomId, authorId, `${cmd} ${routes.cleanTitle(p.text)}\n${p.text}`, { folder: r.folder, source: target.msg.id, noApproval: r.noApproval || null });
       const made = (res.results || []).find(x => x.ok !== false && x.no);
       if (made && !out.docNos.includes(made.no)) out.docNos.push(made.no);
       out.push({ reply: p.reply, text: made ? `D${made.no} 올렸어요 (#${target.no})` : p.text });
@@ -551,7 +566,7 @@ function takeBang(roomId, authorId, text, msgIdLater) {
 }
 function openMeeting(roomId, authorId, msgId, text) {
   const d = docs.create({ title: routes.cleanTitle(text), body: text, kind: docs.meetingFolder(), author: authorId, authorName: nameOfAny(authorId), room: roomId, source: msgId });
-  store.update(roomId, r => { const m = r.messages.find(x => x.id === msgId); if (m) m.route = { ...m.route, docNo: d.no }; });
+  store.update(roomId, r => { const m = r.messages.find(x => x.id === msgId); if (m) { m.route = { ...m.route, docNo: d.no }; store.touchMsg(m); } });
   systemNote(roomId, `${authorId === 'me' ? '' : `${ga(nameOfAny(authorId))} `}회의 문서 D${d.no} "${d.title}"을(를) 열었어요. 답은 D${d.no} 문서 댓글로 모여요.`);
 }
 
@@ -918,10 +933,33 @@ function roomsSummary() {
   });
 }
 
+function roomStateRev(room) {
+  const d = debates[room.id];
+  const st = Object.values(status[room.id] || {}).join(',');
+  const tList = tasks[room.id] || [];
+  const tSig = tList.length ? `${tList.length}:${tList.map(t => t.state[0]).join('')}` : '0';
+  const pub = tunnel.info().url ? 1 : 0;
+  const hasDl = room.messages.some(m => !m.deleted && !m.parent && /\[마감\s*\d/.test(m.text || '')) ? Math.floor(Date.now() / 60000) : 0;
+  return `${store.rev()}.${docs.rev()}.${runtimeRev}.${room.messages.length}.${st}.${tSig}.${d ? d.turn : 0}.${leading[room.id] ? 1 : 0}.${pub}.${hasDl}`;
+}
+
+function roomDeltaView(room, req, after, sinceStore) {
+  const full = roomView(room, req);
+  const added = room.messages.slice(after);
+  const updated = [];
+  for (let i = 0; i < after; i++) {
+    const m = room.messages[i];
+    if (store.msgRev(m) > sinceStore) updated.push({ index: i, msg: m });
+  }
+  delete full.messages;
+  return { ...full, delta: true, total: room.messages.length, added, updated };
+}
+
 function roomView(room, req) {
   const d = debates[room.id];
   const local = !req || access.isLocal(req);
   return {
+    rev: roomStateRev(room),
     viewer: local ? 'mac' : 'phone',
     // 관리 정보(PIN, 알림 주제)는 맥에서 볼 때만 보낸다.
     phone: local ? access.info(PORT) : null,
@@ -991,7 +1029,7 @@ function roomView(room, req) {
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json',
 };
 
 const server = http.createServer(async (req, res) => {
@@ -1072,6 +1110,11 @@ const server = http.createServer(async (req, res) => {
       const p = url.searchParams.get('path') || '';
       if (!/^[0-9a-f]{40}$/.test(sha) || !p || p.includes('..')) return sendJson(res, 400, { error: '잘못된 파일 주소예요' });
       try { return sendJson(res, 200, { path: p, sha, text: await github.file(sha, p, url.searchParams.get('fresh') === '1') }); } catch (err) { return sendJson(res, err.status === 404 ? 404 : 502, { error: err.message }); }
+    }
+    if (url.pathname === '/api/code/commit' && req.method === 'GET') {
+      const sha = url.searchParams.get('sha') || '';
+      if (!/^[0-9a-f]{40}$/.test(sha)) return sendJson(res, 400, { error: '잘못된 커밋 주소예요' });
+      try { return sendJson(res, 200, await github.commit(sha, url.searchParams.get('fresh') === '1')); } catch (err) { return sendJson(res, err.status === 404 ? 404 : 502, { error: err.message }); }
     }
     // POST /api/code/settings { repo, branch, token?, clearToken? } — 저장소·브랜치·읽기 전용 토큰 (맥에서만)
     if (url.pathname === '/api/code/settings' && req.method === 'POST') {

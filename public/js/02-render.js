@@ -1,6 +1,7 @@
 // ── 그리기 ──────────────────────────────────────────────
 function render(data) {
   room = data;
+  if (data && data.rev) roomRev = String(data.rev);
   const onMac = room.viewer === 'mac';
   $('room-name').textContent = room.name;
   document.title = `${room.name} · SeenIt`;
@@ -73,21 +74,24 @@ function noOf(id) { return room.messages.findIndex(m => m.id === id) + 1; }
 
 // ── ``` 코드 블록 상자 (대화창·댓글·문서 같이). ```diff 는 +줄 초록·-줄 빨강, 그 밖의 언어는 코드 탭 문법 색 ──
 const CB_LANG = { javascript: 'js', js: 'js', ts: 'js', typescript: 'js', jsx: 'js', tsx: 'js', json: 'json', css: 'css', html: 'html', xml: 'html', md: 'md', markdown: 'md', py: 'py', python: 'py', sh: 'sh', bash: 'sh', zsh: 'sh', shell: 'sh' };
+function diffLinesHtml(raw) {
+  return String(raw || '').replace(/\n$/, '').split('\n').map(s => {
+    const k = /^@@/.test(s) ? 'hunk' : /^\+(?!\+\+ )/.test(s) ? 'add' : /^-(?!-- )/.test(s) ? 'del' : 'ctx';
+    const sign = k === 'add' || k === 'del' ? s[0] : '';
+    return `<span class="cb-line ${k}"><span class="cb-sign">${esc(sign || ' ')}</span>${esc(sign ? s.slice(1) : s) || ' '}</span>`;
+  }).join('');
+}
 function codeBlockHtml(lang, raw) {
   const l = String(lang || '').trim().toLowerCase();
   const text = String(raw || '').replace(/\n$/, '');
-  let lines;
+  let body;
   if (l === 'diff' || l === 'patch') {
-    lines = text.split('\n').map(s => {
-      const k = /^@@/.test(s) ? 'hunk' : /^\+(?!\+\+ )/.test(s) ? 'add' : /^-(?!-- )/.test(s) ? 'del' : 'ctx';
-      const sign = k === 'add' || k === 'del' ? s[0] : '';
-      return `<span class="cb-line ${k}"><span class="cb-sign">${esc(sign || ' ')}</span>${esc(sign ? s.slice(1) : s) || ' '}</span>`;
-    });
+    body = diffLinesHtml(text);
   } else {
     const hl = CB_LANG[l] && typeof highlight === 'function' && text.length < 200000 ? highlight(text, CB_LANG[l]) : text.split('\n').map(esc);
-    lines = hl.map(s => `<span class="cb-line"><span class="lc">${s || ' '}</span></span>`);
+    body = hl.map(s => `<span class="cb-line"><span class="lc">${s || ' '}</span></span>`).join('');
   }
-  return `<div class="cblock"><div class="cb-head"><span>${esc(l || '코드')}</span><button type="button" class="cb-copy" title="복사">복사</button></div><pre class="cb-body${l === 'diff' || l === 'patch' ? ' diff' : ''}">${lines.join('')}</pre></div>`;
+  return `<div class="cblock"><div class="cb-head"><span>${esc(l || '코드')}</span><button type="button" class="cb-copy" title="복사">복사</button></div><pre class="cb-body${l === 'diff' || l === 'patch' ? ' diff' : ''}">${body}</pre></div>`;
 }
 // 글을 ``` 블록과 나머지로 나눠, 나머지는 fn으로 처리 (블록 앞뒤 빈 줄 하나는 뺀다)
 function withBlocks(text, fn) {
@@ -352,7 +356,8 @@ function pollHtml(m, poll) {
 function routeChip(m) {
   const r = m.route;
   if (!r || m.deleted) return '';
-  const label = { chat: '대화창', comment: '댓글', doc: `문서${r.folder && r.folder !== '일반' ? ` · ${r.folder}` : ''}`, meeting: `회의${r.docNo ? ` D${r.docNo}` : ''}`, doccomment: `문서댓글 D${r.docNo}` }[r.kind] || '';
+  const docTag = r.noApproval || '문서';
+  const label = { chat: '대화창', comment: '댓글', doc: `${docTag}${r.folder && r.folder !== '일반' ? ` · ${r.folder}` : ''}`, meeting: `회의${r.docNo ? ` D${r.docNo}` : ''}`, doccomment: `문서댓글 D${r.docNo}` }[r.kind] || '';
   return r.docNo ? `<button type="button" class="route-chip" data-act="open-doc" data-id="${m.id}" data-no="${r.docNo}">→ ${esc(label)}</button>`
     : `<span class="route-chip">→ ${esc(label)}</span>`;
 }

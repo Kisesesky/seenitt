@@ -1,5 +1,7 @@
 const $ = id => document.getElementById(id);
 let room = null;       // 마지막으로 받은 방 정보
+let roomRev = '';      // 방 증분 폴링용 rev
+let docsRev = '';      // 문서함 증분 폴링용 rev
 let lastCount = -1;
 let agentHealth = {};
 // 화면 설정(친구 목록 접기 등)은 이 브라우저에만 저장한다.

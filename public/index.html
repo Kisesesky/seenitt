@@ -18,8 +18,6 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>SeenIt — 다같이 확인해요</title>
 <meta name="apple-mobile-web-app-title" content="SeenIt">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
@@ -61,7 +59,7 @@
     <section id="home" hidden>
       <div class="home-head">
         <button type="button" class="friends-toggle" id="home-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-        <div><h2>홈</h2><p class="muted" id="home-date"></p></div>
+        <div><h2>받은 일</h2><p class="muted" id="home-date"></p></div>
       </div>
       <div class="widgets" id="widgets"></div>
     </section>
@@ -70,6 +68,7 @@
         <button type="button" class="friends-toggle" id="docs-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <div><h2>문서함</h2><p class="muted">AI가 쓴 보고서가 직급 순서로 올라와요 · 마지막은 내가 확인</p></div>
         <div class="docs-tools">
+          <button type="button" class="ghost small round" id="docs-select-btn">선택</button>
           <button type="button" class="primary small round" id="docs-new">새 문서</button>
         </div>
       </div>
@@ -77,6 +76,7 @@
         <nav class="docs-folders" id="docs-folders" aria-label="폴더"></nav>
         <div class="docs-main">
         <div class="docs-bar"><div class="docs-views" id="docs-views"><button type="button" data-dv="table" class="on">표</button><button type="button" data-dv="board">보드</button></div><div class="docs-filter" id="docs-filter"></div></div>
+        <div class="docs-bulk-bar" id="docs-bulk-bar" hidden></div>
         <div class="dtable" id="dtable"></div>
         <div class="board" id="board" hidden></div>
         </div>
