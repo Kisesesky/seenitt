@@ -184,3 +184,88 @@ function placeTabs() {
 }
 placeTabs();
 window.addEventListener('resize', placeTabs);
+
+// ── 모바일 바텀시트 배경 탭·스와이프 닫기 & Esc 일관 닫기 ──
+function closeSheets() {
+  if (threadId) { threadId = null; renderThread(); }
+  if (document.body.classList.contains('notes-open')) toggleNotes(false);
+}
+$('sheet-scrim').addEventListener('click', closeSheets);
+function bindSheetSwipe(panelId, onClose) {
+  const panel = $(panelId);
+  const head = panel && panel.querySelector('.side-head');
+  if (!panel || !head) return;
+  let startY = 0, startAt = 0, dy = 0, active = false;
+  head.addEventListener('touchstart', e => {
+    if (!isMobile() || e.touches.length !== 1) return;
+    if (e.target.closest('button, a, input, select')) return;
+    startY = e.touches[0].clientY; startAt = Date.now(); dy = 0; active = true;
+    panel.style.transition = 'none';
+  }, { passive: true });
+  head.addEventListener('touchmove', e => {
+    if (!active) return;
+    dy = Math.max(0, e.touches[0].clientY - startY);
+    if (dy > 0) panel.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  const finish = () => {
+    if (!active) return;
+    active = false;
+    const fast = dy > 40 && Date.now() - startAt < 220;
+    if (dy > 90 || fast) {
+      panel.style.transition = ''; panel.style.transform = '';
+      onClose();
+    } else {
+      panel.style.transition = 'transform .16s ease-out';
+      panel.style.transform = '';
+      setTimeout(() => { panel.style.transition = ''; }, 180);
+    }
+  };
+  head.addEventListener('touchend', finish, { passive: true });
+  head.addEventListener('touchcancel', finish, { passive: true });
+}
+bindSheetSwipe('thread-side', () => { threadId = null; renderThread(); });
+bindSheetSwipe('notes-side', () => toggleNotes(false));
+
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (!$('modal').hidden || !$('settings-modal').hidden || !$('invite-modal').hidden) return;
+  if (!$('plus-menu').hidden || !$('pins-pop').hidden || !$('head-menu').hidden) return;
+  if (codeOn || document.body.classList.contains('rooms-open')) return;
+  const b = document.body.classList;
+  if (b.contains('friends-open')) { b.remove('friends-open'); return; }
+  if (threadId) { threadId = null; renderThread(); return; }
+  if (b.contains('notes-open')) toggleNotes(false);
+});
+
+// ── 모바일 키보드 올라올 때 하단 탭 자동 숨김 ──
+let kbdFocused = false;
+function syncKbd() {
+  const vv = window.visualViewport;
+  const shrunk = vv ? vv.height < window.innerHeight * 0.78 : false;
+  document.body.classList.toggle('kbd-open', isMobile() && (kbdFocused || shrunk));
+}
+document.addEventListener('focusin', e => {
+  if (e.target && (e.target.id === 'input' || e.target.id === 'thread-input')) { kbdFocused = true; syncKbd(); }
+});
+document.addEventListener('focusout', e => {
+  if (e.target && (e.target.id === 'input' || e.target.id === 'thread-input')) { kbdFocused = false; setTimeout(syncKbd, 120); }
+});
+if (window.visualViewport) window.visualViewport.addEventListener('resize', syncKbd);
+window.addEventListener('resize', syncKbd);
+
+// ── 대화창 ‘맨 아래로’ 플로팅 버튼 ──
+function syncScrollBtn() {
+  const log = $('log'), btn = $('scroll-bottom');
+  if (!log || !btn) return;
+  const show = !homeOn && !docsOn && !codeOn && typeof view !== 'undefined' && view === 'chat'
+    && (log.scrollHeight - log.scrollTop - log.clientHeight > 240);
+  btn.hidden = !show;
+}
+$('log').addEventListener('scroll', syncScrollBtn, { passive: true });
+$('scroll-bottom').addEventListener('click', () => {
+  const log = $('log');
+  log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' });
+  $('scroll-bottom').hidden = true;
+});
+new MutationObserver(syncScrollBtn).observe($('log'), { childList: true });
+document.getElementById('view-tabs').addEventListener('click', () => setTimeout(syncScrollBtn, 20));

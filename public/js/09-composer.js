@@ -435,7 +435,7 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
       else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return pick(pop.index); }
       if (e.key === 'Escape') { e.preventDefault(); return close(); }
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isMobile()) {
       e.preventDefault();
       form.requestSubmit();
     }
@@ -490,7 +490,7 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
     } finally {
       sending = false;
       sendBtn.disabled = false;
-      input.focus();
+      if (!isMobile()) input.focus(); else input.blur();
     }
   });
   return { redraw: () => pop.open && draw() };

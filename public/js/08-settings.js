@@ -12,11 +12,12 @@ function drawAppGrid() {
     + `<button type="button" class="app-tile ${newApp === null && $('invite-name').value ? 'on' : ''}" data-app="">
       <span class="custom">+</span><span>직접 입력</span></button>`;
 }
-function closeInvite() { $('invite-modal').hidden = true; }
+function closeInvite() { if ($('invite-modal').hidden) return; $('invite-modal').hidden = true; restoreDialogFocus(); }
 $('invite-close').addEventListener('click', closeInvite);
 $('invite-modal').addEventListener('mousedown', e => { if (e.target.id === 'invite-modal') closeInvite(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInvite(); });
 $('invite-toggle').addEventListener('click', () => {
+  saveDialogFocus();
   newLook = guestLook(room.guests.filter(g => !g.revoked).length); // 추천 캐릭터에서 시작
   newApp = null;
   $('invite-name').value = '';
@@ -24,6 +25,7 @@ $('invite-toggle').addEventListener('click', () => {
   drawAppGrid();
   updatePreview();
   $('invite-modal').hidden = false;
+  focusDialogStart($('invite-box'));
 });
 
 let publicKey = '';
@@ -172,9 +174,10 @@ function renderPhone() {
     : 'AI가 답하거나 토론이 끝났을 때 휴대폰으로 알림을 받을 수 있어요.';
 }
 // 설정 창
-function closeSettings() { $('settings-modal').hidden = true; }
-$('settings-btn').addEventListener('click', () => { $('settings-modal').hidden = false; });
-$('mode-chip').addEventListener('click', () => { setCat('room'); $('settings-modal').hidden = false; });
+function openSettings() { saveDialogFocus(); $('settings-modal').hidden = false; focusDialogStart($('settings-box')); }
+function closeSettings() { if ($('settings-modal').hidden) return; $('settings-modal').hidden = true; restoreDialogFocus(); }
+$('settings-btn').addEventListener('click', openSettings);
+$('mode-chip').addEventListener('click', () => { setCat('room'); openSettings(); });
 $('settings-close').addEventListener('click', closeSettings);
 $('settings-modal').addEventListener('mousedown', e => { if (e.target.id === 'settings-modal') closeSettings(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });

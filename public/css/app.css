@@ -1252,11 +1252,15 @@ select, #form, #thread-form, .note-form input, .note-form select, #modal-box inp
     top: auto; bottom: 0; height: 88dvh; border-radius: var(--r-md) var(--r-md) 0 0; overflow: hidden; display: flex; flex-direction: column;
     padding-top: 0; background: var(--bg); box-shadow: var(--shadow-modal);
   }
-  body.thread-open::after, body.notes-open::after { content: ''; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 19; }
-  .thread-side .side-head, .notes-side .side-head { position: sticky; padding-top: 18px; top: 0; z-index: 2; background: var(--bg); }
+  body.thread-open #sheet-scrim, body.notes-open #sheet-scrim { display: block; position: fixed; inset: 0; background: rgb(0 0 0 / .35); z-index: 19; animation: fade-in .14s ease-out; }
+  .thread-side .side-head, .notes-side .side-head { position: sticky; padding-top: 18px; top: 0; z-index: 2; background: var(--bg); touch-action: none; }
   .thread-side .side-head::before, .notes-side .side-head::before { content: ''; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--r-sm); background: var(--line); }
+  /* 키보드 올라오면 하단 탭 숨겨 대화 공간 확보 */
+  body.kbd-open .view-tabs { display: none; }
+  body.kbd-open #toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
   /* 누르는 곳 최소 44px */
-  .friends-toggle, .modal-x, #send, #thread-send, .attach-btn, .view-tabs button { min-width: 44px; min-height: 44px; }
+  .friends-toggle, .modal-x, #send, #thread-send, .attach-btn, .view-tabs button, .c-btn,
+  #notes-close, #thread-close, #friends-close, #settings-close, #invite-close { min-width: 44px; min-height: 44px; }
   /* 문서함 표 → 카드 목록 (제목 1줄 + 상태·담당 1줄) */
   .drow.head { display: none; }
   .drow { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "t t" "m s"; padding: var(--sp-2) var(--sp-1); }
@@ -1912,9 +1916,25 @@ textarea.hl-on::placeholder { color: var(--muted); -webkit-text-fill-color: var(
 @media (max-width: 900px) {
   body.thread-open .thread-side, body.notes-open .notes-side { animation: sheet-up .16s cubic-bezier(.16, 1, .3, 1); }
 }
+#sheet-scrim { display: none; }
+main { position: relative; }
+#scroll-bottom {
+  position: absolute; right: 18px; bottom: 84px; z-index: 6;
+  width: 38px; height: 38px; border-radius: var(--r-full);
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  display: grid; place-items: center; cursor: pointer;
+  box-shadow: var(--shadow-pop); animation: pop-in .14s cubic-bezier(.16, 1, .3, 1);
+}
+#scroll-bottom:hover { background: var(--soft); }
+#scroll-bottom[hidden] { display: none; }
+#scroll-bottom svg { width: 18px; height: 18px; }
+@media (max-width: 760px) {
+  #scroll-bottom { right: 14px; bottom: calc(132px + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
+  body.kbd-open #scroll-bottom { bottom: calc(74px + env(safe-area-inset-bottom)); }
+}
 @media (prefers-reduced-motion: reduce) {
   #plus-menu, #emoji-pop, .mention-pop, #pins-pop, #menu, .head-menu,
-  #modal, #invite-modal, #settings-modal, #scrim, #modal-box, .invite-box, #settings-box,
-  #toast, body.thread-open .thread-side, body.notes-open .notes-side { animation: none; }
+  #modal, #invite-modal, #settings-modal, #scrim, #sheet-scrim, #modal-box, .invite-box, #settings-box,
+  #toast, #scroll-bottom, body.thread-open .thread-side, body.notes-open .notes-side { animation: none; }
   .msg { transition: none; }
 }

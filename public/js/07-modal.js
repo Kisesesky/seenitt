@@ -9,9 +9,44 @@ function toast(text, bad) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
 }
 
+// ── 모달 포커스 트랩 & 복귀 ──
+let _modalPrevFocus = null;
+function dialogFocusables(el) {
+  return [...el.querySelectorAll('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+    .filter(x => x.offsetParent !== null);
+}
+function saveDialogFocus() {
+  const a = document.activeElement;
+  if (a && a !== document.body && !a.closest('#modal, #settings-modal, #invite-modal')) _modalPrevFocus = a;
+}
+function restoreDialogFocus() {
+  const el = _modalPrevFocus;
+  _modalPrevFocus = null;
+  if (el && el.isConnected && typeof el.focus === 'function') el.focus();
+}
+function focusDialogStart(dialog) {
+  requestAnimationFrame(() => {
+    if (!dialog || dialog.closest('[hidden]')) return;
+    if (dialog.contains(document.activeElement)) return;
+    const list = dialogFocusables(dialog);
+    if (list.length) list[0].focus();
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const wrap = [!$('modal').hidden && $('modal-box'), !$('settings-modal').hidden && $('settings-box'), !$('invite-modal').hidden && $('invite-box')].find(Boolean);
+  if (!wrap) return;
+  const list = dialogFocusables(wrap);
+  if (!list.length) { e.preventDefault(); return; }
+  const first = list[0], last = list[list.length - 1];
+  if (e.shiftKey && (document.activeElement === first || !wrap.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (document.activeElement === last || !wrap.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+});
+
 // ── 모달 ──
 // 창(모달): 제목 줄(제목 + 닫기)은 위에, 아래 버튼 줄은 바닥에 고정하고 가운데만 스크롤한다.
 function openModal(html, { wide = false } = {}) {
+  if ($('modal').hidden) saveDialogFocus();
   const box = $('modal-box');
   box.classList.toggle('wide', wide);
   const tmp = document.createElement('div');
@@ -26,8 +61,13 @@ function openModal(html, { wide = false } = {}) {
   if (acts) foot.appendChild(acts); else foot.remove();
   $('modal').hidden = false;
   body.scrollTop = 0;
+  focusDialogStart(box);
 }
-function closeModal() { $('modal').hidden = true; profileId = null; }
+function closeModal() {
+  if ($('modal').hidden) return;
+  $('modal').hidden = true; profileId = null;
+  restoreDialogFocus();
+}
 $('modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
 
 // 캐릭터 변경: 고르는 동안은 미리보기만 바뀌고, 저장을 눌러야 반영된다.
