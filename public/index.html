@@ -49,21 +49,26 @@
 
   <main>
     <section id="home" hidden>
-      <div class="home-head">
-        <button type="button" class="friends-toggle" id="home-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-        <div><h2>받은 일</h2><p class="muted" id="home-date"></p></div>
+      <div class="app-head">
+        <button type="button" class="friends-toggle nav-menu-btn" id="home-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <h2>받은 일</h2>
+        <span class="app-sub muted" id="home-date"></span>
       </div>
-      <div class="widgets" id="widgets"></div>
+      <div class="app-scroll">
+        <div class="widgets" id="widgets"></div>
+      </div>
     </section>
     <section id="docs" hidden>
-      <div class="home-head">
-        <button type="button" class="friends-toggle" id="docs-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-        <div><h2>문서함</h2><p class="muted">AI가 쓴 보고서가 직급 순서로 올라와요 · 마지막은 내가 확인</p></div>
+      <div class="app-head">
+        <button type="button" class="friends-toggle nav-menu-btn" id="docs-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <h2>문서함</h2>
+        <span class="app-sub muted">보고서 · 결재 · 공유</span>
         <div class="docs-tools">
           <button type="button" class="ghost small round" id="docs-select-btn">선택</button>
           <button type="button" class="primary small round" id="docs-new">새 문서</button>
         </div>
       </div>
+      <div class="app-scroll" id="docs-scroll">
       <div id="docs-list">
         <nav class="docs-folders" id="docs-folders" aria-label="폴더"></nav>
         <div class="docs-main">
@@ -84,6 +89,33 @@
         </div>
       </div>
       <article class="dpage" id="doc-page" hidden></article>
+      </div>
+    </section>
+    <section id="org" hidden aria-label="조직">
+      <div class="app-head">
+        <button type="button" class="friends-toggle nav-menu-btn" id="org-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <h2>조직</h2>
+        <div class="org-tabs head-tabs" id="org-head-tabs" role="tablist"></div>
+      </div>
+      <div class="app-scroll">
+        <div class="org-wrap" id="org-body"></div>
+      </div>
+    </section>
+    <section class="code-view" id="code-view" hidden aria-label="코드">
+      <div class="app-head code-head">
+        <button type="button" class="friends-toggle nav-menu-btn" id="code-rooms-toggle" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <div class="code-repo" id="code-repo"><b>코드</b></div>
+        <button type="button" class="code-branch" id="code-branch" title="커밋 고르기" hidden></button>
+        <span class="grow"></span>
+        <button type="button" class="ghost small round code-files-btn" id="code-tree-toggle" aria-label="파일 목록">파일</button>
+        <button type="button" class="friends-toggle" id="code-fresh" title="새 커밋 확인" aria-label="새로 고침"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></svg></button>
+        <button type="button" class="friends-toggle" id="code-settings" title="저장소 설정" aria-label="저장소 설정" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      </div>
+      <button type="button" class="code-latest" id="code-latest" title="커밋 목록" hidden></button>
+      <div class="code-body">
+        <aside class="code-tree" id="code-tree-side"><input id="code-filter" placeholder="파일로 이동 (t)" aria-label="파일로 이동"><div id="code-tree"></div></aside>
+        <div class="code-main" id="code-main"></div>
+      </div>
     </section>
     <header>
       <button type="button" class="friends-toggle" id="rooms-toggle" title="방 목록" aria-label="방 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -141,6 +173,13 @@
         <button id="send" type="submit" title="보내기" aria-label="보내기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       </form>
     </div>
+    <nav class="mob-nav" id="mob-nav" aria-label="앱 메뉴">
+      <button type="button" data-mnav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg><span>홈</span></button>
+      <button type="button" data-mnav="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg><span>채팅</span><b class="mnav-n" id="mnav-chat-n" hidden></b></button>
+      <button type="button" data-mnav="docs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z"/><path d="M13.5 3.5V8.5h5"/><path d="M9 12.5h6M9 16h4"/></svg><span>문서함</span><b class="mnav-n" id="mnav-docs-n" hidden></b></button>
+      <button type="button" data-mnav="code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/></svg><span>코드</span></button>
+      <button type="button" data-mnav="org"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="4.5" rx="1"/><rect x="3.5" y="16" width="6" height="4.5" rx="1"/><rect x="14.5" y="16" width="6" height="4.5" rx="1"/><path d="M12 8v4M6.5 16v-2h11v2"/></svg><span>조직</span></button>
+    </nav>
   </main>
 
   <aside class="friends-side" id="friends-side">
@@ -370,23 +409,6 @@
   <div id="menu" hidden></div>
   <div id="modal" hidden><div id="modal-box" role="dialog" aria-modal="true"></div></div>
   <div id="toast" hidden></div>
-
-<section class="code-view" id="code-view" hidden aria-label="코드">
-  <div class="code-head">
-    <button type="button" class="friends-toggle" id="code-tree-toggle" aria-label="파일 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <div class="code-repo" id="code-repo"><b>코드</b></div>
-    <button type="button" class="code-branch" id="code-branch" title="커밋 고르기" hidden></button>
-    <span class="grow"></span>
-    <button type="button" class="friends-toggle" id="code-fresh" title="새 커밋 확인" aria-label="새로 고침"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></svg></button>
-    <button type="button" class="friends-toggle" id="code-settings" title="저장소 설정" aria-label="저장소 설정" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <button type="button" class="friends-toggle" id="code-close" title="닫기" aria-label="코드 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <button type="button" class="code-latest" id="code-latest" title="커밋 목록" hidden></button>
-  <div class="code-body">
-    <aside class="code-tree" id="code-tree-side"><input id="code-filter" placeholder="파일로 이동 (t)" aria-label="파일로 이동"><div id="code-tree"></div></aside>
-    <div class="code-main" id="code-main"></div>
-  </div>
-</section>
 <script src="/js/01-core.js"></script>
 <script src="/js/02-render.js"></script>
 <script src="/js/03-thread.js"></script>

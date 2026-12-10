@@ -1,4 +1,4 @@
-// 조직 · 직급 · 팀 설정 모달 (11-docs.js에서 분리)
+// 조직 · 직급 · 팀 설정 (정식 탭 #org)
 // 직급 목록: 높은 직급부터, 같은 직급이면 내 맥 AI 먼저. 아바타는 앱 아이콘으로 통일.
 function roleIcon(m) {
   const n = (m.name || '').toLowerCase();
@@ -15,6 +15,7 @@ const ORG_ICO = {
   arrowUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>',
   arrowDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>',
 };
+let orgOn = false;
 let orgTab = 'members';
 const orgCollapsed = new Set();
 let orgEditTeam = null;
@@ -24,7 +25,18 @@ let orgRankAdding = false;
 let orgEditTeamSet = null;
 let orgTeamAdding = false;
 
-async function openRoles(reset = false) {
+function leaveOrg() {
+  if (!orgOn) return;
+  orgOn = false;
+  document.body.classList.remove('org');
+  $('org').hidden = true;
+  roomsKey = '';
+}
+
+async function openOrg(reset = false) {
+  if (typeof codeOn !== 'undefined' && codeOn) closeCode();
+  if (homeOn) { homeOn = false; document.body.classList.remove('home'); $('home').hidden = true; }
+  if (docsOn) leaveDocs();
   if (reset) {
     orgTab = 'members';
     orgEditTeam = null;
@@ -34,11 +46,23 @@ async function openRoles(reset = false) {
     orgEditTeamSet = null;
     orgTeamAdding = false;
   }
+  orgOn = true;
+  document.body.classList.add('org');
+  document.body.classList.remove('thread-open', 'notes-open');
+  $('org').hidden = false;
+  history.replaceState(null, '', '#org');
+  document.title = '조직 · SeenIt';
+  ui.view = 'org'; saveUi();
+  roomsKey = '';
+  setRooms(false);
+  if (typeof renderRooms === 'function' && roomsList.length) renderRooms(roomsList);
+  if (typeof syncMobNav === 'function') syncMobNav();
   orgData = await (await fetch('/api/org')).json();
-  drawRolesModal();
+  drawOrgPage();
 }
+const openRoles = openOrg;
 
-function drawRolesModal() {
+function drawOrgPage() {
   const data = orgData;
   if (!data) return;
   const teams = data.teams || [];
@@ -182,13 +206,10 @@ function drawRolesModal() {
       </div>
     </div>`;
 
-  openModal(`<h4>조직</h4>
-    <div class="org-tabs" role="tablist">
-      <button type="button" role="tab" data-org-tab="members" class="${orgTab === 'members' ? 'on' : ''}" aria-selected="${orgTab === 'members'}">팀·구성원 (${data.members.length + 1})</button>
-      <button type="button" role="tab" data-org-tab="settings" class="${orgTab === 'settings' ? 'on' : ''}" aria-selected="${orgTab === 'settings'}">직급·팀 설정</button>
-    </div>
-    ${orgTab === 'members' ? membersTabHtml : settingsTabHtml}
-    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`, { wide: true });
+  $('org-head-tabs').innerHTML = `
+    <button type="button" role="tab" data-org-tab="members" class="${orgTab === 'members' ? 'on' : ''}" aria-selected="${orgTab === 'members'}">팀·구성원 (${data.members.length + 1})</button>
+    <button type="button" role="tab" data-org-tab="settings" class="${orgTab === 'settings' ? 'on' : ''}" aria-selected="${orgTab === 'settings'}">직급·팀 설정</button>`;
+  $('org-body').innerHTML = `<div class="org-wrap">${orgTab === 'members' ? membersTabHtml : settingsTabHtml}</div>`;
 
   const orgAdd = $('org-add');
   if (orgAdd) {
@@ -224,41 +245,41 @@ async function rankOp(body) {
 }
 
 // 조직 2탭 · 접기 · 편집 · 직급 설정
-$('modal-box').addEventListener('click', async e => {
+$('org').addEventListener('click', async e => {
   const tab = e.target.closest('[data-org-tab]');
-  if (tab) { orgTab = tab.dataset.orgTab; return drawRolesModal(); }
+  if (tab) { orgTab = tab.dataset.orgTab; return drawOrgPage(); }
   const fold = e.target.closest('[data-org-fold]');
   if (fold) {
     const k = fold.dataset.orgFold;
     if (orgCollapsed.has(k)) orgCollapsed.delete(k); else orgCollapsed.add(k);
-    return drawRolesModal();
+    return drawOrgPage();
   }
   const tedit = e.target.closest('[data-org-team-edit]');
   if (tedit) {
     const k = tedit.dataset.orgTeamEdit;
     orgEditTeam = orgEditTeam === k ? null : k;
     orgCollapsed.delete(k);
-    return drawRolesModal();
+    return drawOrgPage();
   }
   const mcard = e.target.closest('[data-org-member]');
   if (mcard && !e.target.closest('select, button, input, label, .org-card-edit')) {
     const id = mcard.dataset.orgMember;
     orgEditMember = orgEditMember === id ? null : id;
-    return drawRolesModal();
+    return drawOrgPage();
   }
-  if (e.target.closest('#rank-add-toggle')) { orgRankAdding = !orgRankAdding; return drawRolesModal(); }
-  if (e.target.closest('#team-add-toggle')) { orgTeamAdding = !orgTeamAdding; return drawRolesModal(); }
+  if (e.target.closest('#rank-add-toggle')) { orgRankAdding = !orgRankAdding; return drawOrgPage(); }
+  if (e.target.closest('#team-add-toggle')) { orgTeamAdding = !orgTeamAdding; return drawOrgPage(); }
   const tset = e.target.closest('[data-team-edit]');
   if (tset) {
     const t = tset.dataset.teamEdit;
     orgEditTeamSet = orgEditTeamSet === t ? null : t;
-    return drawRolesModal();
+    return drawOrgPage();
   }
   const redit = e.target.closest('[data-rank-edit]');
   if (redit) {
     const id = Number(redit.dataset.rankEdit);
     orgEditRank = orgEditRank === id ? null : id;
-    return drawRolesModal();
+    return drawOrgPage();
   }
   const rsave = e.target.closest('[data-rank-save]');
   if (rsave) {
@@ -285,14 +306,35 @@ $('modal-box').addEventListener('click', async e => {
   }
   const od = e.target.closest('[data-order-id]');
   if (od) { const res = await postJson('/api/roles', { id: od.dataset.orderId, order: od.dataset.dir }); if (res.error) return toast(res.error, true); await afterOrg(); return toast('검토 순서를 바꿨어요'); }
+  const tsave = e.target.closest('[data-team-save]');
+  if (tsave) {
+    const from = tsave.dataset.teamSave;
+    const inp = [...$('org').querySelectorAll('[data-team-rename-input]')].find(x => x.dataset.teamRenameInput === from);
+    const name = inp ? inp.value.trim() : '';
+    if (!name) return toast('팀 이름을 적어 주세요', true);
+    if (name === from) { orgEditTeamSet = null; return drawOrgPage(); }
+    const res = await postJson('/api/org', { op: 'rename', from, name });
+    if (res.error) return toast(res.error, true);
+    orgEditTeamSet = name;
+    toast(`${from} → ${name}`); return afterOrg();
+  }
+  const rm = e.target.closest('[data-team-remove]');
+  if (rm) {
+    const name = rm.dataset.teamRemove;
+    if (rm.dataset.sure !== '1') { rm.dataset.sure = '1'; rm.textContent = '정말 지우기'; return; }
+    const res = await postJson('/api/org', { op: 'remove', name });
+    if (res.error) return toast(res.error, true);
+    orgEditTeamSet = null;
+    toast(`${name} 팀을 지웠어요. 소속 멤버는 '팀 없음'이 됐어요`); return afterOrg();
+  }
 });
-$('modal-box').addEventListener('keydown', async e => {
+$('org').addEventListener('keydown', async e => {
   const mcard = e.target.closest('[data-org-member]');
   if (mcard && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('select, button, input, label, .org-card-edit')) {
     e.preventDefault();
     const id = mcard.dataset.orgMember;
     orgEditMember = orgEditMember === id ? null : id;
-    return drawRolesModal();
+    return drawOrgPage();
   }
   const tinp = e.target.closest('[data-team-rename-input]');
   if (tinp && e.key === 'Enter' && !e.isComposing) {
@@ -311,7 +353,26 @@ $('modal-box').addEventListener('keydown', async e => {
   if (!name) return toast('직급 이름을 적어 주세요', true);
   if (await rankOp({ op: 'rename', id, name })) toast(`${name}(으)로 바꿨어요`);
 });
-$('modal-box').addEventListener('change', async e => {
+$('org').addEventListener('change', async e => {
+  const tm = e.target.closest('[data-team-id]');
+  if (tm) {
+    const res = await postJson('/api/roles', { id: tm.dataset.teamId, team: tm.value.trim() });
+    if (res.error) { tm.value = tm.defaultValue; afterOrg(); return toast(res.error, true); }
+    toast(tm.value.trim() ? `${tm.value.trim()}으로 정했어요` : '팀을 비웠어요');
+    return afterOrg();
+  }
+  const sel = e.target.closest('[data-role-id]');
+  if (sel) {
+    const res = await postJson('/api/roles', { id: sel.dataset.roleId, rank: Number(sel.value) });
+    if (res.error) {
+      const was = [...sel.options].find(o => o.defaultSelected);
+      if (was) sel.value = was.value;
+      afterOrg();
+      return toast(res.error, true);
+    }
+    toast('직급을 바꿨어요');
+    return afterOrg();
+  }
   const rd = e.target.closest('[data-rank-direct]');
   if (rd) { if (await rankOp({ op: 'direct', id: Number(rd.dataset.rankDirect), value: rd.checked })) toast(rd.checked ? '지시 권한을 켰어요' : '지시 권한을 껐어요'); return; }
   const lb = e.target.closest('[data-label-team]');
@@ -323,30 +384,13 @@ $('modal-box').addEventListener('change', async e => {
     return afterOrg();
   }
 });
-async function afterOrg() { docsKey = ''; friendsKey = ''; if (typeof refresh === 'function') refresh(); await openRoles(); }
-$('modal-box').addEventListener('click', async e => {
-  const tsave = e.target.closest('[data-team-save]');
-  if (tsave) {
-    const from = tsave.dataset.teamSave;
-    const inp = [...$('modal-box').querySelectorAll('[data-team-rename-input]')].find(x => x.dataset.teamRenameInput === from);
-    const name = inp ? inp.value.trim() : '';
-    if (!name) return toast('팀 이름을 적어 주세요', true);
-    if (name === from) { orgEditTeamSet = null; return drawRolesModal(); }
-    const res = await postJson('/api/org', { op: 'rename', from, name });
-    if (res.error) return toast(res.error, true);
-    orgEditTeamSet = name;
-    toast(`${from} → ${name}`); return afterOrg();
-  }
-  const rm = e.target.closest('[data-team-remove]');
-  if (rm) {
-    const name = rm.dataset.teamRemove;
-    if (rm.dataset.sure !== '1') { rm.dataset.sure = '1'; rm.textContent = '정말 지우기'; return; }
-    const res = await postJson('/api/org', { op: 'remove', name });
-    if (res.error) return toast(res.error, true);
-    orgEditTeamSet = null;
-    toast(`${name} 팀을 지웠어요. 소속 멤버는 '팀 없음'이 됐어요`); return afterOrg();
-  }
-});
-$('org-row').addEventListener('click', () => { setRooms(false); openRoles(true); });
-$('rail-org').addEventListener('click', () => openRoles(true));
+async function afterOrg() {
+  docsKey = ''; friendsKey = '';
+  if (typeof refresh === 'function') refresh();
+  orgData = await (await fetch('/api/org')).json();
+  if (orgOn) drawOrgPage();
+}
+$('org-row').addEventListener('click', () => { setRooms(false); openOrg(true); });
+$('rail-org').addEventListener('click', () => openOrg(true));
+$('org-rooms-toggle').addEventListener('click', () => setRooms(true));
 

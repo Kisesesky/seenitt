@@ -16,14 +16,19 @@ const fmtBytes = n => (n < 1024 ? `${n}B` : n < 1024 * 1024 ? `${(n / 1024).toFi
 const repoName = () => ((code.data && code.data.repo) || '').split('/').pop() || '저장소';
 const codeTree = () => (code.data && code.data.tree) || [];
 
-// ── 보기 하나로: 홈·문서함·방을 누르면 닫히고, 열려 있으면 왼쪽 '코드'가 켜져 보임 ──
+// ── 코드 정식 탭: 홈·문서함·조직·방과 동일한 레벨로 전환 ──
 async function openCode(path = null, line = null, lineEnd = null) {
   setRooms(false);
+  if (homeOn) { homeOn = false; document.body.classList.remove('home'); $('home').hidden = true; }
+  if (docsOn) leaveDocs();
+  if (typeof leaveOrg === 'function' && orgOn) leaveOrg();
   codeOn = true;
   $('code-view').hidden = false;
   document.body.classList.add('code-open');
+  document.body.classList.remove('thread-open', 'notes-open', 'friends-open');
   history.replaceState(null, '', '#code');
   document.title = '코드 · SeenIt';
+  ui.view = 'code'; saveUi();
   syncCodeNav();
   if (!code.data || code.data.error) await loadCode(!!(code.data && code.data.error));
   if (path) await showCodeFile(path, line, lineEnd);
@@ -33,7 +38,6 @@ function closeCode() {
   codeOn = false;
   $('code-view').hidden = true;
   document.body.classList.remove('code-open', 'code-tree-open');
-  history.replaceState(null, '', homeOn ? '#home' : docsOn ? '#docs' : '#room=' + ROOM);
   syncCodeNav();
 }
 function syncCodeNav() {
@@ -41,6 +45,7 @@ function syncCodeNav() {
   $('rail-code').classList.toggle('on', codeOn);
   roomsKey = '';
   if (roomsList.length) renderRooms(roomsList);
+  if (typeof syncMobNav === 'function') syncMobNav();
 }
 
 const skeleton = n => `<div class="code-sk">${Array.from({ length: n }, (_, i) => `<i style="width:${40 + ((i * 37) % 50)}%"></i>`).join('')}</div>`;
@@ -417,7 +422,7 @@ $('code-filter').addEventListener('keydown', e => {
 $('code-branch').addEventListener('click', showCommits);
 $('code-latest').addEventListener('click', showCommits);
 $('code-fresh').addEventListener('click', () => { code.sha = null; loadCode(true); });
-$('code-close').addEventListener('click', closeCode);
+$('code-rooms-toggle').addEventListener('click', () => setRooms(true));
 $('code-tree-toggle').addEventListener('click', () => document.body.classList.toggle('code-tree-open'));
 $('code-row').addEventListener('click', () => openCode());
 $('rail-code').addEventListener('click', () => openCode());
@@ -425,7 +430,7 @@ window.addEventListener('keydown', e => {
   if (!codeOn || !$('modal').hidden) return;
   const a = document.activeElement;
   const typing = a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable);
-  if (e.key === 'Escape' && !typing) closeCode();
+  if (e.key === 'Escape' && !typing && document.body.classList.contains('code-tree-open')) document.body.classList.remove('code-tree-open');
   if (e.key === 't' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); document.body.classList.add('code-tree-open'); $('code-filter').focus(); }
 });
 // 저장소·브랜치·읽기 전용 토큰 (맥에서만). 토큰은 다시 보여 주지 않는다

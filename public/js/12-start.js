@@ -5,14 +5,14 @@ function closeTop() {
   if (!$('invite-modal').hidden) { closeInvite(); return true; }
   if (!$('pins-pop').hidden) { $('pins-pop').hidden = true; return true; }
   if (!$('plus-menu').hidden) { $('plus-menu').hidden = true; return true; }
-  if (codeOn) { closeCode(); return true; }
   const b = document.body.classList;
+  if (b.contains('code-tree-open')) { b.remove('code-tree-open'); return true; }
   if (b.contains('rooms-open')) { setRooms(false); return true; }
   if (b.contains('friends-open')) { b.remove('friends-open'); return true; }
   if (threadId) { threadId = null; renderThread(); return true; }
   if (b.contains('notes-open')) { toggleNotes(false); return true; }
   if (docsOn && !$('doc-page').hidden) { showDocPage(false); return true; }
-  if (!homeOn && !docsOn && view !== 'chat') { setView('chat'); return true; }
+  if (!homeOn && !docsOn && !isOrgOn() && !codeOn && view !== 'chat') { setView('chat'); return true; }
   return false;
 }
 history.replaceState({ seenit: 'base' }, '', location.hash || '#');
@@ -55,22 +55,55 @@ function checkMention(lm) {
   if (!ui.lastMentionAt) { ui.lastMentionAt = lm.at; saveUi(); return; } // 처음 열었을 때 옛 부름은 무시
   if (lm.at <= ui.lastMentionAt) return;
   ui.lastMentionAt = lm.at; saveUi();
-  const here = !homeOn && lm.room === ROOM && !document.hidden;
+  const here = !homeOn && !docsOn && !isOrgOn() && !codeOn && lm.room === ROOM && !document.hidden;
   const title = `${lm.who}이(가) 나를 불렀어요${roomsList.length > 1 ? ` · ${lm.roomName}` : ''}`;
   if (!here) showNotice(title, lm.text, 'mention-' + lm.id);
   if (!document.hidden) toast(title);
 }
 
-// 처음 화면: 주소가 #home이거나, 마지막에 홈을 보고 있었거나, 처음 왔으면 홈
-if (location.hash === '#docs' || (!location.hash.replace('#', '') && ui.view === 'docs')) {
+// 모바일 전역 하단 탭바 동기화
+function syncMobNav() {
+  const nav = $('mob-nav');
+  if (!nav) return;
+  const cur = codeOn ? 'code' : isOrgOn() ? 'org' : docsOn ? 'docs' : homeOn ? 'home' : 'chat';
+  nav.querySelectorAll('[data-mnav]').forEach(b => {
+    const on = b.dataset.mnav === cur;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-current', on ? 'page' : 'false');
+  });
+}
+$('mob-nav').addEventListener('click', e => {
+  const btn = e.target.closest('[data-mnav]');
+  if (!btn) return;
+  const t = btn.dataset.mnav;
+  if (t === 'home') { setHome(true); setRooms(false); return; }
+  if (t === 'docs') { openDocs(); return; }
+  if (t === 'code') { openCode(); return; }
+  if (t === 'org') { openOrg(true); return; }
+  if (t === 'chat') {
+    if (!homeOn && !docsOn && !isOrgOn() && !codeOn) { setRooms(true); return; }
+    const target = ROOM || (roomsList[0] && roomsList[0].id) || 'general';
+    switchRoom(target);
+    setRooms(false);
+  }
+});
+
+// 처음 화면: 주소 해시 또는 마지막 보던 탭 복원
+const initHash = location.hash;
+if (initHash === '#docs' || (!initHash.replace('#', '') && ui.view === 'docs')) {
   docsOn = true;
   document.body.classList.add('docs');
   $('docs').hidden = false;
-} else if (location.hash === '#home' || (!/room=/.test(location.hash) && (ui.view === 'home' || !ui.view))) {
+} else if (initHash === '#org' || (!initHash.replace('#', '') && ui.view === 'org')) {
+  setTimeout(() => { if (typeof openOrg === 'function') openOrg(true); }, 0);
+} else if (initHash === '#code' || (!initHash.replace('#', '') && ui.view === 'code')) {
+  setTimeout(() => { if (typeof openCode === 'function') openCode(); }, 0);
+} else if (initHash === '#home' || (!/room=/.test(initHash) && (ui.view === 'home' || !ui.view))) {
   homeOn = true;
   document.body.classList.add('home');
   $('home').hidden = false;
 }
+syncMobNav();
 loadHashDocs().then(() => { logKey = ""; });
 let refreshTimer = null;
 let sseOk = false;
@@ -111,13 +144,13 @@ setInterval(checkAgents, 60000);
 
 // ── 2단계 뼈대: 왼쪽 '나를 부른 글', 헤더 ⋯ 메뉴, 띠 하나로, 보기 탭 위치 ──
 function syncCallsNav() {
-  const n = room && !homeOn && !docsOn ? unreadCalls().length : 0;
+  const inRoom = !homeOn && !docsOn && !isOrgOn() && !codeOn;
+  const n = room && inRoom ? unreadCalls().length : 0;
   $('calls-row-n').textContent = n || '';
   $('rail-calls-n').hidden = !n; $('rail-calls-n').textContent = n;
-  const on = !homeOn && !docsOn && !codeOn && typeof view !== 'undefined' && view === 'mentions';
+  const on = inRoom && typeof view !== 'undefined' && view === 'mentions';
   $('calls-row').classList.toggle('active', on);
   $('rail-calls').classList.toggle('on', on);
-  const inRoom = !homeOn && !docsOn;
   document.querySelectorAll('#rooms .room.active, #rail-rooms .rail-btn.on').forEach(el => el.classList.toggle('dim', on && inRoom));
 }
 function goCalls() {

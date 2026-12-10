@@ -2,22 +2,29 @@
 let roomsKey = '';
 let codeOn = false; // 코드 탭이 열려 있으면 홈·문서함·방 대신 '코드'가 켜져 보인다 (13-code.js)
 let roomsList = [];
-const unreadIn = r => (r.id === ROOM && !homeOn && !docsOn ? 0 : Math.max(0, r.count - (ui.seenCount[r.id] ?? r.count)));
+const isOrgOn = () => typeof orgOn !== 'undefined' && orgOn;
+const unreadIn = r => (r.id === ROOM && !homeOn && !docsOn && !isOrgOn() && !codeOn ? 0 : Math.max(0, r.count - (ui.seenCount[r.id] ?? r.count)));
 function renderRooms(list) {
   roomsList = list || [];
+  const onOrg = isOrgOn();
   // 지금 보고 있는 방은 다 읽은 것으로
-  if (!homeOn && !docsOn && room && room.id === ROOM && ui.seenCount[ROOM] !== room.messages.length) { ui.seenCount[ROOM] = room.messages.length; saveUi(); }
+  if (!homeOn && !docsOn && !onOrg && !codeOn && room && room.id === ROOM && ui.seenCount[ROOM] !== room.messages.length) { ui.seenCount[ROOM] = room.messages.length; saveUi(); }
   const unreadTotal = list.reduce((n, r) => n + unreadIn(r), 0);
   $('rooms-toggle').classList.toggle('dot', unreadTotal > 0);
-  const key = JSON.stringify([ROOM, homeOn, docsOn, codeOn, list, ui.seenCount]);
+  const mChatN = $('mnav-chat-n');
+  if (mChatN) { mChatN.hidden = !unreadTotal; mChatN.textContent = unreadTotal > 99 ? '99+' : unreadTotal; }
+  const key = JSON.stringify([ROOM, homeOn, docsOn, onOrg, codeOn, list, ui.seenCount]);
   if (key === roomsKey) return;
   roomsKey = key;
   $('rail-home').classList.toggle('on', homeOn && !codeOn);
   $('home-row').classList.toggle('active', homeOn && !codeOn);
   $('rail-docs').classList.toggle('on', docsOn && !codeOn);
   $('docs-row').classList.toggle('active', docsOn && !codeOn);
-  const roomOn = id => !homeOn && !docsOn && !codeOn && id === ROOM;
+  $('rail-org').classList.toggle('on', onOrg && !codeOn);
+  $('org-row').classList.toggle('active', onOrg && !codeOn);
+  const roomOn = id => !homeOn && !docsOn && !onOrg && !codeOn && id === ROOM;
   syncCallsNav();
+  if (typeof syncMobNav === 'function') syncMobNav();
   const initials = name => [...name.replace(/\s+/g, '')].slice(0, 2).join('');
   $('rail-rooms').innerHTML = list.map(r => {
     const n = unreadIn(r);
@@ -34,11 +41,12 @@ function renderRooms(list) {
   }).join('');
 }
 function switchRoom(id) {
+  const wasOther = homeOn || docsOn || isOrgOn() || codeOn;
   closeCode();
-  const wasHome = homeOn || docsOn;
   if (docsOn) leaveDocs();
+  if (isOrgOn()) leaveOrg();
   if (homeOn) setHome(false);
-  if (id === ROOM && !wasHome) return;
+  if (id === ROOM && !wasOther) return;
   const prevSeen = ui.seenCount[id];
   ROOM = id;
   history.replaceState(null, '', '#room=' + id);
@@ -190,6 +198,7 @@ const HOME_IC = {
 function setHome(on) {
   closeCode();
   if (on && docsOn) leaveDocs();
+  if (on && isOrgOn()) leaveOrg();
   homeOn = on;
   document.body.classList.toggle('home', on);
   $('home').hidden = !on;
@@ -202,6 +211,7 @@ function setHome(on) {
   ui.view = on ? 'home' : 'room';
   roomsKey = '';
   saveUi();
+  if (typeof syncMobNav === 'function') syncMobNav();
   refresh();
 }
 const nativeIcon = id => NATIVE_APPS[id];

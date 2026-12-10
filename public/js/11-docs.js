@@ -7,7 +7,8 @@ let docsFolder = ''; // '' = 모든 폴더
 let docsRoomsAt = 0;
 let openDocNo = null;
 function openDocs() {
-  if (codeOn) { closeCode(); if (docsOn) { refresh(); return; } }
+  if (codeOn) closeCode();
+  if (typeof orgOn !== 'undefined' && orgOn) leaveOrg();
   if (docsOn && !$('doc-page').hidden) { showDocPage(false); return; }
   if (homeOn) { homeOn = false; document.body.classList.remove('home'); $('home').hidden = true; }
   docsOn = true;
@@ -19,6 +20,7 @@ function openDocs() {
   docsKey = roomsKey = '';
   ui.view = 'docs'; saveUi();
   setRooms(false);
+  if (typeof syncMobNav === 'function') syncMobNav();
   refresh();
 }
 function leaveDocs() {
@@ -73,6 +75,8 @@ function renderDocs() {
   const mineN = d.docs.filter(docNeedsMe).length;
   $('rail-docs-n').hidden = !mineN; $('rail-docs-n').textContent = mineN;
   $('docs-row-sub').textContent = mineN || '';
+  const mDocsN = $('mnav-docs-n');
+  if (mDocsN) { mDocsN.hidden = !mineN; mDocsN.textContent = mineN > 99 ? '99+' : mineN; }
   const tipEl = $('docs-folder-tip');
   if (tipEl) {
     tipEl.hidden = !!ui.docsFolderTipSeen;
@@ -339,7 +343,7 @@ function showDocPage(on) {
   $('docs-list').hidden = on;
   $('doc-page').hidden = !on;
   if (!on) { openDocNo = null; docEditing = false; docsKey = ''; renderDocs(); }
-  $('docs').scrollTop = 0;
+  if ($('docs-scroll')) $('docs-scroll').scrollTop = 0;
 }
 async function openDoc(no, { editing = false } = {}) {
   if (!docsOn) openDocs();
@@ -536,26 +540,6 @@ $('doc-page').addEventListener('click', async e => {
     return;
   }
   if (doc) { openDocAt = doc.updatedAt; drawDoc(doc); }
-});
-$('modal-box').addEventListener('change', async e => {
-  const tm = e.target.closest('[data-team-id]');
-  if (tm) {
-    const res = await postJson('/api/roles', { id: tm.dataset.teamId, team: tm.value.trim() });
-    if (res.error) { tm.value = tm.defaultValue; afterOrg(); return toast(res.error, true); }
-    toast(tm.value.trim() ? `${tm.value.trim()}으로 정했어요` : '팀을 비웠어요');
-    return afterOrg();
-  }
-  const sel = e.target.closest('[data-role-id]');
-  if (!sel) return;
-  const res = await postJson('/api/roles', { id: sel.dataset.roleId, rank: Number(sel.value) });
-  if (res.error) { // 저장 못 했으면 고르기 전 값으로 되돌린다
-    const was = [...sel.options].find(o => o.defaultSelected);
-    if (was) sel.value = was.value;
-    afterOrg();
-    return toast(res.error, true);
-  }
-  toast('직급을 바꿨어요');
-  afterOrg();
 });
 $('docs-new').addEventListener('click', async () => {
   if (!docsData) { const r = await fetch('/api/docs'); docsData = await r.json(); }
