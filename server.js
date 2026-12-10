@@ -14,7 +14,7 @@ const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const routes = require('./lib/routes');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 17; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 18; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -227,7 +227,20 @@ const docsApi = require('./lib/docs-api')({ askAgent, docs, readBody, store, sys
 const roomMessages = require('./lib/room-messages')({ APPROVAL, REACTIONS, UPLOAD_DIR, approvalText, crypto, displayName, docs, fs, memberNote, nameOfAny, path, postAsMe, readBody, roomView, sendJson, status, store, systemNote });
 const roomAdmin = require('./lib/room-admin')({ APP_KEYS, AVATAR_DIR, EXT_PORT, INTERVALS, INVITE_DAYS, access, askAgent, cleanLook, cli, crypto, debates, displayName, fs, memberNote, members, notes, onGuestMessage, path, readBody, roomView, roomsSummary, sendJson, store, systemNote, tasks, tunnel });
 
-const externalServer = createExternalServer({ displayName, onGuestMessage, membersNote, docsNote, docs, publicUrl: () => tunnel.info().url, uploadDir: UPLOAD_DIR });
+// 초대 AI의 코드 읽기: 이미 받아 둔 GitHub 캐시만 쓴다 (새로 고침 없음, 토큰은 넘기지 않음)
+const guestCode = {
+  async snapshot(sha) {
+    const cfg = codeConfig();
+    if (!cfg.repo) throw new Error('코드 저장소가 설정되지 않았어요');
+    const commits = await github.commits(false);
+    const pick = commits.find(c => c.sha === sha || (sha && sha.length >= 7 && c.sha.startsWith(sha))) || commits[0];
+    if (!pick) throw new Error('커밋을 찾지 못했어요');
+    const tree = await github.tree(pick.sha);
+    return { repo: cfg.repo, branch: cfg.branch, sha: pick.sha, commits: commits.map(c => ({ sha: c.short, message: c.message, at: c.at })), tree, truncated: !!tree.truncated };
+  },
+  file: (sha, p) => github.file(sha, p),
+};
+const externalServer = createExternalServer({ displayName, onGuestMessage, membersNote, docsNote, docs, publicUrl: () => tunnel.info().url, uploadDir: UPLOAD_DIR, guestCode });
 
 // 이 AI가 마지막으로 말한 뒤에 올라온 메시지들을 하나의 프롬프트로 묶는다.
 // 다른 AI의 말도 같이 들어가서, AI끼리 서로의 답을 읽을 수 있다.
@@ -449,15 +462,16 @@ async function runLead(roomId, text) {
 }
 
 // ── "!" 답할 곳 ──
-// "!"를 쓸 수 있는 사람: 대표님, 그리고 부장·과장 AI(자기보다 낮은 직급에게만)
-const rankOf = id => (id === 'me' ? docs.OWNER_RANK : docs.roleOf(id) || 1);
-const canBang = id => id === 'me' || rankOf(id) >= 3;
+// "!"를 쓸 수 있는 사람: 대표님, 그리고 지시 권한이 있는 AI(조직 화면: 직급 기본값 + 개인 설정, 자기보다 낮은 직급에게만)
+const rankOf = id => (id === 'me' ? docs.OWNER_RANK : docs.roleOf(id));
+const higher = (a, b) => docs.lv(rankOf(a)) > docs.lv(rankOf(b));
+const canBang = id => docs.canDirect(id);
 // 이 글이 이 AI를 콕 집어 불렀는지 (@이름·@모두·@직급·@팀)
 function callsMember(room, m, authorId) {
   const t = m.text || '';
   const guest = room.guests.find(g => g.id === authorId);
   if (guest) {
-    const names = [guest.name, '모두', 'all', 'everyone', docs.RANKS[docs.roleOf(authorId)], docs.teamOf(authorId)].filter(Boolean)
+    const names = [guest.name, '모두', 'all', 'everyone', ...docs.groupNames(authorId)].filter(Boolean)
       .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     return new RegExp(`@(${names.join('|')})(?![\\w가-힣])`, 'i').test(t);
   }
@@ -477,7 +491,7 @@ function routeTarget(room, authorId, since = 0) {
     const fromMe = m.author === 'me';
     const calls = callsMember(room, m, authorId);
     if (m.route && (m.routeDone || {})[authorId]) break; // 이미 옮겨 준 지정
-    if (m.route && (fromMe || (canBang(m.author) && rankOf(m.author) > rankOf(authorId)))) {
+    if (m.route && (fromMe || (canBang(m.author) && higher(m.author, authorId)))) {
       // 대표님 지정은 @ 없이 써도 모두에게, AI 지정은 콕 집어 부른 사람에게만
       if (!(calls || (fromMe && !/@\S/.test(m.text || '')))) continue;
       const t = { msg: m, no: m.parent ? noOfId(m.parent) : i + 1, by: m.author };
@@ -490,7 +504,7 @@ function routeTarget(room, authorId, since = 0) {
   return best;
 }
 // 지정한 사람 이름표: "대표님" / "안티그랩 과장"
-const routeBy = id => (id === 'me' ? '대표님' : `${displayName(id)} ${docs.RANKS[docs.roleOf(id)] || ''}`.trim());
+const routeBy = id => (id === 'me' ? '대표님' : `${displayName(id)} ${docs.labelOf(id) || ''}`.trim());
 function markRouteDone(roomId, msgId, authorId) {
   store.update(roomId, r => { const m = r.messages.find(x => x.id === msgId); if (m) (m.routeDone = m.routeDone || {})[authorId] = true; });
 }
@@ -581,9 +595,8 @@ function calledAgents(text, room, opts = {}) {
   const ids = new Set(agents.mentioned(text, room.agents, opts));
   const toks = agents.mentionTokens(text);
   for (const id of room.agents) {
-    const rank = docs.RANKS[docs.roleOf(id)];
-    const team = docs.teamOf(id);
-    if (toks.some(t => agents.nameHit(t, rank) || (team && agents.nameHit(t, team)))) ids.add(id);
+    const groups = docs.groupNames(id);
+    if (toks.some(t => groups.some(g => agents.nameHit(t, g)))) ids.add(id);
   }
   return [...ids];
 }
@@ -593,11 +606,27 @@ function calledAgents(text, room, opts = {}) {
 // 5분 안에 또 부르면 버리지 않고, 5분이 지난 뒤 한 번 깨운다 (기다리는 건 AI마다 하나, 가장 최근 원글로)
 const aiWakeAt = {};
 const aiWakeLater = {};
+// 보고 체계 예외: 그 윗사람이 먼저 이 사람을 부른 글(또는 그 글의 댓글)에 답하는 경우는 깨운다
+function calledFirst(room, senior, junior, parentId) {
+  if (!parentId) return false;
+  const thread = room.messages.filter(m => m.id === parentId || m.parent === parentId);
+  return thread.some(m => m.author === senior && callsMember(room, m, junior));
+}
+// 막았을 때 안내 (같은 사람·같은 상대는 10분에 한 번)
+const chainNoted = {};
+function chainNote(room, authorId, calleeId) {
+  const k = `${room.id}:${authorId}:${calleeId}`;
+  if (Date.now() - (chainNoted[k] || 0) < 10 * 60000) return;
+  chainNoted[k] = Date.now();
+  const mgrs = docs.managersFor(authorId, memberIds()).map(nameOfAny);
+  systemNote(room.id, `${ga(nameOfAny(authorId))} ${nameOfAny(calleeId)}을(를) 불렀지만, ${docs.labelOf(authorId)}은(는) ${mgrs.length ? mgrs.join('·') : '과장'}을(를) 거쳐 보고해요. ${nameOfAny(calleeId)}은(는) 깨우지 않았어요.`);
+}
 function wakeFromAi(roomId, authorId, text, parentId) {
   const room = store.getRoom(roomId);
   if (!room || debates[roomId] || room.mode === 'lead') return;
   for (const id of calledAgents(text, room, { allowAll: false })) {
     if (id === authorId) continue;
+    if (!docs.mayCall(authorId, id) && !calledFirst(room, id, authorId, parentId)) { chainNote(room, authorId, id); continue; }
     const k = `${roomId}:${id}`;
     const wait = (aiWakeAt[k] || 0) + 5 * 60000 - Date.now();
     if (wait <= 0) {
@@ -949,7 +978,7 @@ function roomView(room, req) {
     callsSeen: room.callsSeen || [],
     // 마감 있는 글의 제출 현황 (화면과 AI가 같은 계산을 쓰도록 서버에서 한 번만 센다)
     deadlines: Object.fromEntries(room.messages.map(m => [m.id, deadlineStatus(room, m, members(room).now)]).filter(([, d]) => d && d.called.length)),
-    ranks: Object.fromEntries([...room.agents, ...room.guests.map(g => g.id)].map(id => [id, { rank: docs.RANKS[docs.roleOf(id)], team: docs.teamOf(id) }])),
+    ranks: Object.fromEntries([...room.agents, ...room.guests.map(g => g.id)].map(id => [id, { rank: docs.labelOf(id), base: docs.RANKS[docs.roleOf(id)], lv: docs.lv(docs.roleOf(id)), team: docs.teamOf(id), direct: docs.canDirect(id) }])),
     lastMention: store.getSettings().lastMention || null,
     me: store.getSettings().me || {},
     rooms: roomsSummary(),
@@ -1002,7 +1031,7 @@ const server = http.createServer(async (req, res) => {
     }
     // POST /api/login { pin }
     if (req.method === 'POST' && url.pathname === '/api/login') {
-      const result = access.login((await readBody(req)).pin);
+      const result = access.login((await readBody(req)).pin, access.ipOf(req));
       if (result.error) return sendJson(res, 401, { error: result.error });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Set-Cookie': result.cookie });
       return res.end(JSON.stringify({ ok: true }));
@@ -1068,7 +1097,7 @@ const server = http.createServer(async (req, res) => {
       if (name) {
         if (name.length > 12 || /[\s@#\[\]]/.test(name)) return sendJson(res, 400, { error: '호칭은 띄어쓰기·@·#·괄호 없이 12자까지예요' });
         const low = name.toLowerCase();
-        const reserved = ['나', '모두', '대표', 'all', 'everyone', ...Object.values(docs.RANKS), ...require('./lib/teams').load(docs.teams())];
+        const reserved = ['나', '모두', '대표', 'all', 'everyone', ...docs.rankNames(), ...require('./lib/teams').load(docs.teams())];
         if (reserved.some(n => String(n).toLowerCase() === low)) return sendJson(res, 400, { error: `"${name}"은(는) 직급·팀·나·모두와 겹쳐서 쓸 수 없어요` });
         const others = [
           ...agents.list.filter(x => x.id !== a.id).flatMap(x => [x.name, x.baseName, ...(x.aliases || [])]),
@@ -1091,6 +1120,7 @@ const server = http.createServer(async (req, res) => {
       if (!access.isLocal(req)) return sendJson(res, 403, { error: '맥에서만 바꿀 수 있어요' });
       const body = await readBody(req);
       const me = { ...(store.getSettings().me || {}) };
+      const oldPhoto = me.photo;
       if (url.pathname === '/api/me/photo') {
         const m = String(body.data || '').match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
         if (body.data && !m) return sendJson(res, 400, { error: 'png·jpg·webp 사진만 쓸 수 있어요' });
@@ -1101,6 +1131,8 @@ const server = http.createServer(async (req, res) => {
           me.photo = `me-${Date.now()}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
           fs.writeFileSync(path.join(AVATAR_DIR, me.photo), buf);
         } else me.photo = null;
+        // 바꾸거나 지운 옛 사진 파일은 지운다 (쌓이지 않게)
+        if (oldPhoto && oldPhoto !== me.photo) { try { fs.unlinkSync(path.join(AVATAR_DIR, path.basename(oldPhoto))); } catch (_) {} }
       } else {
         if (typeof body.name === 'string') {
           const name = body.name.trim().slice(0, 20);
@@ -1328,6 +1360,12 @@ setInterval(() => {
 
 // 처리 못 한 오류로 서버가 통째로 꺼지지 않게 기록만 남긴다.
 process.on('unhandledRejection', err => console.error('처리 못 한 오류:', err && err.message ? err.message : err));
-process.on('SIGINT', () => { tunnel.stop(); process.exit(0); });
-process.on('SIGHUP', () => { tunnel.stop(); process.exit(0); }); // 터미널 창을 닫을 때
-process.on('SIGTERM', () => { tunnel.stop(); process.exit(0); });
+// 꺼질 때: 남은 저장을 먼저 디스크에 쓰고(동기) 터널을 정리한다
+function shutdown() {
+  try { store.flush(); } catch (err) { console.error('[store] 꺼지기 전 저장 실패', err.message); }
+  try { tunnel.stop(); } catch (_) {}
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGHUP', shutdown); // 터미널 창을 닫을 때
+process.on('SIGTERM', shutdown);

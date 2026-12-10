@@ -1486,6 +1486,28 @@ header .faces { flex: none; }
 .org-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sm); }
 .org-row select { font-size: var(--fs-xs); padding: 4px 6px; max-width: 110px; }
 .org-rename { width: 110px; padding: 2px 8px; font-size: var(--fs-sm); }
+/* 직급 목록 · 팀 호칭 · 개인 지시 권한 */
+.org-row { grid-template-columns: 28px minmax(0, 1fr) auto auto auto auto; }
+.org-row select[data-direct-id] { max-width: 150px; }
+.org-ord { display: inline-flex; gap: 2px; }
+.org-ord button, .rank-del { border: 0; background: none; color: var(--muted); width: 24px; height: 24px; border-radius: var(--r-full); cursor: pointer; padding: 0; font: inherit; }
+.org-ord button:hover:not(:disabled), .rank-del:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+.org-ord button:disabled, .rank-del:disabled { opacity: .3; cursor: default; }
+.org-ranks { display: grid; gap: 2px; background: var(--soft); border-radius: var(--r-md); padding: var(--sp-3); }
+.org-ranks .org-label { margin-bottom: var(--sp-1); }
+.rank-row { display: flex; align-items: center; gap: var(--sp-3); padding: 2px var(--sp-1); border-radius: var(--r-sm); flex-wrap: wrap; }
+.rank-row:hover { background: var(--bg); }
+.rank-name { min-width: 80px; font-weight: 600; font-size: var(--fs-sm); cursor: text; padding: 2px 6px; border-radius: var(--r-sm); }
+.rank-name:hover { background: var(--panel); }
+.rank-direct { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); flex: 1; }
+.rank-del-ask { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
+.rank-del-ask select { font-size: var(--fs-xs); padding: 2px 6px; }
+.org-ranks .org-add { margin-top: var(--sp-2); }
+.org-ranks .org-add input { width: 180px; }
+.rank-labels { display: grid; gap: var(--sp-1); }
+.rank-label-grid { display: grid; grid-template-columns: 90px repeat(var(--n), minmax(70px, 1fr)); gap: 4px var(--sp-2); align-items: center; font-size: var(--fs-xs); overflow-x: auto; }
+.rank-label-grid input { font-size: var(--fs-xs); padding: 3px 6px; min-width: 0; }
+@media (max-width: 760px) { .org-row { grid-template-columns: 28px minmax(0, 1fr) auto; } .org-row select[data-direct-id], .org-row .org-ord { grid-column: 2 / -1; } }
 
 /* 홈 할 일: 체크 + 줄 */
 .todo-line { grid-template-columns: auto minmax(0, 1fr); cursor: default; padding: 0 0 0 var(--sp-2); }
@@ -1674,3 +1696,17 @@ textarea.hl-on::placeholder { color: var(--muted); -webkit-text-fill-color: var(
 .all-mark.k-bang { color: var(--accent-text); background: var(--accent-soft); }
 .all-mark.k-cmd { color: var(--st-doing); background: color-mix(in srgb, var(--st-doing) 14%, var(--bg)); }
 .all-mark.k-hash { color: var(--st-done); background: color-mix(in srgb, var(--st-done) 14%, var(--bg)); }
+/* ``` 코드 블록 상자 (대화창·댓글·문서) */
+.cblock { margin: 6px 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--bg); white-space: normal; max-width: 100%; }
+.cb-head { display: flex; align-items: center; justify-content: space-between; padding: 3px 6px 3px 10px; background: var(--panel); font-size: var(--fs-xs); color: var(--muted); }
+.cb-copy { border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); padding: 2px 8px; border-radius: var(--r-sm); cursor: pointer; }
+.cb-copy:hover { background: var(--soft); color: var(--text); }
+.cb-body { margin: 0; padding: 6px 0; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-xs); line-height: 20px; white-space: pre; background: none; border-radius: 0; }
+.cb-line { display: block; padding: 0 12px; min-width: max-content; }
+.cb-body.diff .cb-line { padding-left: 0; }
+.cb-sign { display: inline-block; width: 22px; text-align: center; color: var(--muted); user-select: none; position: sticky; left: 0; background: inherit; }
+.cb-line.add { background: color-mix(in srgb, var(--st-done) 14%, var(--bg)); }
+.cb-line.del { background: color-mix(in srgb, var(--error) 12%, var(--bg)); }
+.cb-line.add .cb-sign { color: var(--st-done); } .cb-line.del .cb-sign { color: var(--error); }
+.cb-line.hunk { color: var(--st-doing); background: var(--panel); }
+.cb-line .tc { color: var(--syn-c); font-style: italic; } .cb-line .ts { color: var(--syn-s); } .cb-line .tk { color: var(--syn-k); } .cb-line .tn { color: var(--syn-n); } .cb-line .tf { color: var(--syn-f); }

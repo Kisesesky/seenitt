@@ -8,7 +8,7 @@ function mentionCandidates() {
     ...callGroups().map(g => ({ id: null, name: g.name, sub: `${g.members.length}명 · ${g.members.map(id => nameOf(id)).join(', ')}` })),
   ];
 }
-// 묶어서 부르기: 직급(사원~부장)과 팀. 직급 창(문서함)에서 정한 것.
+// 묶어서 부르기: 직급(조직 화면에서 정한 것)과 팀 호칭·팀. 직급 창(문서함)에서 정한 것.
 function callGroups() {
   if (!room || !room.ranks) return [];
   const ids = [...room.agents.map(a => a.id), ...activeGuests().map(g => g.id)];
@@ -16,14 +16,14 @@ function callGroups() {
   for (const id of ids) {
     const r = room.ranks[id];
     if (!r) continue;
-    for (const key of [r.rank, r.team].filter(Boolean)) {
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(id);
+    // 직급 기본 이름 · 팀 호칭(예: 매니저) · 팀. 직급은 높은 것부터
+    for (const key of [...new Set([r.base, r.rank, r.team].filter(Boolean))]) {
+      if (!groups.has(key)) groups.set(key, { members: [], lv: key === r.team ? 0 : r.lv || 0 });
+      groups.get(key).members.push(id);
     }
   }
-  const order = ['부장', '과장', '대리', '사원'];
-  return [...groups].map(([name, members]) => ({ name, members }))
-    .sort((a, b) => (order.indexOf(a.name) + 1 || 9) - (order.indexOf(b.name) + 1 || 9) || a.name.localeCompare(b.name, 'ko'));
+  return [...groups].map(([name, g]) => ({ name, members: g.members, lv: g.lv }))
+    .sort((a, b) => b.lv - a.lv || a.name.localeCompare(b.name, 'ko'));
 }
 // 글 속 @들을 풀어서: 받을 사람, 묶음을 썼는지, 모르는 이름
 function resolveCalls(text) {

@@ -45,13 +45,17 @@ function syncCodeNav() {
 
 const skeleton = n => `<div class="code-sk">${Array.from({ length: n }, (_, i) => `<i style="width:${40 + ((i * 37) % 50)}%"></i>`).join('')}</div>`;
 const codeError = (title, why, retry) => `<div class="code-empty"><b>${esc(title)}</b><p class="muted">${esc(why)}</p><button type="button" class="ghost small round" data-retry="${retry}">다시 시도</button></div>`;
+let codeLoadSeq = 0;
 async function loadCode(fresh = false) {
   $('code-tree').innerHTML = skeleton(10);
   $('code-main').innerHTML = skeleton(14);
   const q = new URLSearchParams();
   if (code.sha && !fresh) q.set('sha', code.sha);
   if (fresh) q.set('fresh', '1');
+  const asked = code.sha;
+  const seq = ++codeLoadSeq;
   const d = await fetch(`/api/code?${q}`).then(r => r.json()).catch(() => ({ error: '서버에 연결하지 못했어요', commits: [], tree: [] }));
+  if (seq !== codeLoadSeq || code.sha !== asked) return; // 커밋을 빠르게 바꾸면 늦게 온 옛 응답은 버린다
   code.data = d;
   code.sha = d.sha || null;
   drawCodeHead();
@@ -130,8 +134,9 @@ async function showCodeDir(dir) {
   const readme = node.files.find(x => /^readme\.(md|markdown)$/i.test(x.path.split('/').pop()));
   $('code-main').innerHTML = `${crumbs(dir)}<div class="code-scroll" id="code-file"><div class="code-pad"><div class="cd-table">${rows.join('') || '<div class="w-empty">빈 폴더예요</div>'}</div>${readme ? `<section class="code-readme"><div class="code-fhead">${CI.file}<b>${esc(readme.path.split('/').pop())}</b></div><div class="doc-body code-mdview" id="code-readme">${skeleton(5)}</div></section>` : ''}</div></div>`;
   if (readme) {
+    const sha = code.sha;
     const r = await fetchCodeFile(readme.path);
-    if (code.mode !== 'dir' || code.dir !== dir || !$('code-readme')) return;
+    if (code.sha !== sha || code.mode !== 'dir' || code.dir !== dir || !$('code-readme')) return; // 그 사이 커밋·폴더를 바꿨음
     $('code-readme').innerHTML = r.error ? `<p class="muted">${esc(r.error)}</p>` : mdHtml(r.text);
   }
 }
@@ -158,8 +163,9 @@ async function showCodeFile(path, line = null, lineEnd = null, keepScroll = fals
   document.body.classList.remove('code-tree-open');
   const info = tree.find(x => x.path === path) || {};
   $('code-main').innerHTML = `${crumbs(path)}<div class="code-scroll" id="code-file"><div class="code-pad"><div class="code-fhead"><span class="muted">${fmtBytes(info.size || 0)}</span></div><div class="code-box">${skeleton(16)}</div></div></div>`;
+  const sha = code.sha;
   const r = await fetchCodeFile(path, fresh);
-  if (code.path !== path || code.mode !== 'file') return; // 그 사이 다른 곳을 눌렀음
+  if (code.sha !== sha || code.path !== path || code.mode !== 'file') return; // 그 사이 다른 커밋·파일을 눌렀음
   if (r.error) { $('code-file').innerHTML = `<div class="code-pad">${codeError('파일을 열지 못했어요', r.error, 'file')}</div>`; return; }
   code.text = r.text;
   code.lines = r.text.replace(/\n$/, '').split('\n');

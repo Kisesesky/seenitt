@@ -33,8 +33,14 @@ $('rail-docs').addEventListener('click', openDocs);
 $('docs-row').addEventListener('click', openDocs);
 $('docs-rooms-toggle').addEventListener('click', () => setRooms(true));
 
-const RANK_NAMES = { 1: '사원', 2: '대리', 3: '과장', 4: '부장', 5: '대표' };
-const docNeedsMe = d => d.status === '검토 중' && d.stage === 5;
+// 직급은 조직 화면에서 바뀐다: 서버가 주는 rankList(낮음 → 높음) · ranks(id → 이름). 대표는 늘 5
+const OWNER_RANK = 5;
+let orgData = null;
+const rankSrc = () => orgData || docsData || { ranks: { 1: '사원', 2: '대리', 3: '과장', 4: '부장', 5: '대표' }, rankList: [1, 2, 3, 4].map(id => ({ id })) };
+const rankName = id => (Number(id) === OWNER_RANK ? '대표' : (rankSrc().ranks || {})[id] || '');
+const rankLv = id => (Number(id) === OWNER_RANK ? 1e6 : (rankSrc().rankList || []).findIndex(r => r.id === Number(id)) + 1);
+const rankIds = () => (rankSrc().rankList || []).map(r => r.id);
+const docNeedsMe = d => d.status === '검토 중' && d.stage === OWNER_RANK;
 function docMemberLook(id) {
   if (!docsData) return { id };
   return docsData.members.find(m => m.id === id) || { id };
@@ -43,7 +49,7 @@ let docsView = ui.docsView || 'table';
 let docEditing = false;
 let openDocAt = '';
 const stPill = st => `<span class="st" data-st="${esc(st)}">${esc(st)}</span>`;
-const stageText = x => (x.status === '검토 중' && x.stage ? (x.stage === 5 ? '내 확인' : `${x.stageName} 검토`) : x.status === '완료' ? '결재 끝' : '');
+const stageText = x => (x.status === '검토 중' && x.stage ? (x.stage === OWNER_RANK ? '내 확인' : `${x.stageName} 검토`) : x.status === '완료' ? '결재 끝' : '');
 function renderDocs() {
   const d = docsData;
   if (!d || !d.docs) return;
@@ -91,7 +97,7 @@ function renderDocs() {
       return `<section class="col" data-st="${st}"><div class="col-head"><i></i>${st}<span class="n">${items.length}</span></div><div class="col-list">${items.map(x => `
         <button type="button" class="dcard ${docNeedsMe(x) ? 'mine' : ''}" data-doc="${x.no}">
           <b>${esc(x.title)}</b>
-          <span class="meta"><span class="tag">D${x.no}</span><span class="tag">${esc(x.kind)}</span>${stageText(x) ? `<span class="tag ${x.stage === 5 ? 'me' : 'stage'}">${esc(stageText(x))}</span>` : ''}</span>
+          <span class="meta"><span class="tag">D${x.no}</span><span class="tag">${esc(x.kind)}</span>${stageText(x) ? `<span class="tag ${x.stage === OWNER_RANK ? 'me' : 'stage'}">${esc(stageText(x))}</span>` : ''}</span>
           <span class="meta">${esc(x.authorName)}${crownIf(x.author)}${x.assigneeName && x.assigneeName !== x.authorName ? ` → ${esc(x.assigneeName)}${crownIf(x.assignee)}` : ''} · ${esc(ago(x.updatedAt))}</span>
         </button>`).join('') || '<div class="col-empty">없음</div>'}</div></section>`;
     }).join('');
@@ -119,9 +125,10 @@ function docInline(t) {
 }
 // 표: | a | b | 다음 줄이 |---|---| 이면 표로
 const tableCells = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 function mdHtml(src) {
   const lines = esc(src || '').split('\n');
-  let out = '', list = '', code = false, quote = [];
+  let out = '', list = '', code = null, codeLang = '', quote = [];
   const endList = () => { if (list) { out += `</${list}>`; list = ''; } };
   const endQuote = () => { if (quote.length) { out += `<blockquote>${quote.map(docInline).join('<br>')}</blockquote>`; quote = []; } };
   for (let i = 0; i < lines.length; i++) {
@@ -136,8 +143,12 @@ function mdHtml(src) {
       out += `<div class="md-table"><table><thead><tr>${head.map(c => `<th>${docInline(c)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
       continue;
     }
-    if (/^```/.test(l)) { endList(); endQuote(); out += code ? '</pre>' : '<pre>'; code = !code; continue; }
-    if (code) { out += l + '\n'; continue; }
+    if (/^```/.test(l)) { // 코드 블록: 대화창과 같은 상자 (```diff 색 · 복사)
+      endList(); endQuote();
+      if (!code) { code = []; codeLang = l.replace(/^```/, '').trim(); } else { out += codeBlockHtml(codeLang, unesc(code.join('\n'))); code = null; }
+      continue;
+    }
+    if (code) { code.push(l); continue; }
     const q = l.match(/^&gt;\s?(.*)/);
     if (q) { endList(); quote.push(q[1]); continue; }
     endQuote();
@@ -157,36 +168,39 @@ function mdHtml(src) {
     else if (l.trim()) out += `<p>${docInline(l)}</p>`;
   }
   endList(); endQuote();
-  if (code) out += '</pre>';
+  if (code) out += codeBlockHtml(codeLang, unesc(code.join('\n'))); // 닫는 ``` 없이 끝남
   return out || '<p class="muted">내용이 없어요.</p>';
 }
 // 결재선의 단계들: 지정한 결재선이 있으면 그 직급만, 없으면 높은 직급 모두 + 대표
 function routeSteps(route, start, has) {
-  if (route && route.length) return route.filter(r => r > start && (r === 5 || has.has(r)));
-  return [1, 2, 3, 4].filter(r => r > start && has.has(r)).concat(5);
+  const s = rankLv(start);
+  if (route && route.length) return route.filter(r => rankLv(r) > s && (r === OWNER_RANK || has.has(r)));
+  return rankIds().filter(r => rankLv(r) > s && has.has(r)).concat(OWNER_RANK);
 }
 function routeLabel(route) {
   if (!route || !route.length) return '직급 순서대로 대표까지';
   const last = route[route.length - 1];
-  return route.length === 1 && last === 5 ? '대표에게 바로' : `${route.map(r => RANK_NAMES[r]).join(' › ')}${last === 5 ? '' : '에서 끝'}`;
+  return route.length === 1 && last === OWNER_RANK ? '대표에게 바로' : `${route.map(rankName).join(' › ')}${last === OWNER_RANK ? '' : '에서 끝'}`;
 }
 // 편집할 때 결재선 고르기: 직급 칩을 켜고 끈다. 모두 끄면 자동.
 function routePicker(route) {
   const on = new Set(route || []);
-  return `<span class="route-pick" id="df-route">${[2, 3, 4, 5].map(r => `<button type="button" data-rk="${r}" class="${on.has(r) ? 'on' : ''}">${RANK_NAMES[r]}</button>`).join('')}
+  return `<span class="route-pick" id="df-route">${[...rankIds().slice(1), OWNER_RANK].map(r => `<button type="button" data-rk="${r}" class="${on.has(r) ? 'on' : ''}">${esc(rankName(r))}</button>`).join('')}
     <small class="muted" id="df-route-label">${esc(routeLabel(route))}</small></span>`;
 }
 const pickedRoute = () => [...document.querySelectorAll('#df-route [data-rk].on')].map(b => Number(b.dataset.rk));
 // 결재 줄: 작성자 → 직급들 → 대표 (사람이 있는 직급만)
 function chainHtml(x) {
   const has = new Set(docsData.members.map(m => m.rank));
-  const start = Math.max(x.author === 'me' ? 0 : (docMemberLook(x.author).rank || 1), x.assignee ? (docMemberLook(x.assignee).rank || 1) : 0);
+  const ranks = [x.author !== 'me' && docMemberLook(x.author).rank, x.assignee && docMemberLook(x.assignee).rank].filter(Boolean);
+  const start = ranks.sort((a, b) => rankLv(b) - rankLv(a))[0] || 0;
   const steps = routeSteps(x.route, start, has);
-  const cur = x.status === '검토 중' ? x.stage : x.status === '완료' ? 6 : 0;
-  return `<span class="chain"><span class="done">${esc(x.authorName)}</span>${steps.map(r => `<em>›</em><span class="${r === cur ? 'now' : cur > r ? 'done' : ''}">${r === 5 ? CROWN : ''}${RANK_NAMES[r]}</span>`).join('')}</span>`;
+  const cur = x.status === '검토 중' ? rankLv(x.stage) : x.status === '완료' ? 1e7 : 0;
+  const who = x.stageWho && x.reviewers && x.reviewers.length ? ` (${x.reviewers[0]})` : '';
+  return `<span class="chain"><span class="done">${esc(x.authorName)}</span>${steps.map(r => `<em>›</em><span class="${rankLv(r) === cur ? 'now' : cur > rankLv(r) ? 'done' : ''}">${r === OWNER_RANK ? CROWN : ''}${esc(rankName(r))}${rankLv(r) === cur ? esc(who) : ''}</span>`).join('')}</span>`;
 }
 function memberOptions(sel) {
-  return `<option value="">비어 있음</option>` + docsData.members.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)} (${RANK_NAMES[m.rank]})</option>`).join('');
+  return `<option value="">비어 있음</option>` + docsData.members.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)} (${esc(m.label || rankName(m.rank))})</option>`).join('');
 }
 function showDocPage(on) {
   $('docs').classList.toggle('page', on);
@@ -233,8 +247,8 @@ function drawDoc(x) {
   </dl>`;
   const delReq = x.deleteRequest && !ed ? `<div class="decide del"><span>${esc(x.deleteRequest.whoName)}이(가) 삭제를 요청했어요${x.deleteRequest.reason ? `: ${esc(x.deleteRequest.reason)}` : ''}</span>
     <button type="button" class="ghost" data-dact="delete-reject">거절</button><button type="button" class="danger-btn" data-dact="delete-approve">삭제 승인</button></div>` : '';
-  const decide = review && !ed ? `<div class="decide"><span>${x.stage === 5 ? '내가 확인할 차례예요.' : `지금 ${esc(x.reviewers.join(', ') || x.stageName)} 검토 중이에요. 바로 결정해도 돼요.`}</span>
-    <button type="button" class="ghost" data-dact="reject">기각</button><button type="button" class="ghost" data-dact="changes">수정 요청</button><button type="button" class="primary" data-dact="approve">승인</button></div>`
+  const decide = review && !ed ? `<div class="decide"><span>${x.stage === OWNER_RANK ? '내가 확인할 차례예요.' : `지금 ${esc(x.reviewers.join(', ') || x.stageName)} 검토 중이에요. 바로 결정해도 돼요.`}</span>
+    ${x.stalled ? '<button type="button" class="ghost" data-dact="skip" title="30분 넘게 답이 없어요. 다음 결재자에게 넘겨요">다음 결재자에게</button>' : ''}<button type="button" class="ghost" data-dact="reject">기각</button><button type="button" class="ghost" data-dact="changes">수정 요청</button><button type="button" class="primary" data-dact="approve">승인</button></div>`
     : x.status === '기각' && !ed ? `<div class="decide rejected"><span>기각된 문서예요${(() => { const c = [...x.comments].reverse().find(k => k.kind === 'feedback' && /^기각 사유:/.test(k.text)); return c ? ` · ${esc(c.whoName)}: ${esc(c.text.replace(/^기각 사유:\s*/, ''))}` : ''; })()}</span>
     <button type="button" class="ghost" data-dact="reopen">다시 진행</button></div>` : '';
   $('doc-page').innerHTML = crumb
@@ -242,7 +256,7 @@ function drawDoc(x) {
     + props + delReq + decide + '<hr>'
     + (ed ? `<textarea class="pedit" id="df-body" placeholder="내용을 써요. # 제목, - 목록, **굵게**를 쓸 수 있어요.">${esc(x.body || '')}</textarea>` : `<div class="pbody">${mdHtml(x.body)}</div>`)
     + (ed ? '' : `<div class="psec">댓글 ${x.comments.length || ''}</div>
-      ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b>${crownIf(c.who)}<small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${docInline(esc(c.text))}</div></div></div>`).join('')}
+      ${x.comments.map(c => `<div class="pcmt ${c.kind === 'feedback' ? 'fb' : ''}">${whoIcon(c.who, c.whoName)}<div><b>${esc(c.whoName)}</b>${crownIf(c.who)}<small>${c.kind === 'feedback' ? '수정 요청 · ' : c.kind === 'approval' ? '승인 · ' : ''}${esc(ago(c.at))}</small><div class="tx">${withBlocks(c.text, t => docInline(esc(t)))}</div></div></div>`).join('')}
       <div class="pfoot"><div class="dc-wrap"><textarea id="dc-text" placeholder="댓글이나 지시를 남겨요. @로 멤버를 부를 수 있어요."></textarea><div class="mention-pop" id="dc-pop" hidden></div></div>
         <div class="row"><button type="button" class="primary" data-dact="comment">댓글 남기기</button></div></div>
       <div class="psec">기록</div>
@@ -294,12 +308,12 @@ function dcMentionUpdate() {
     dcPop.start = bm ? before.length - bm[2].length - 1 : cm ? cm[1].length : before.length - hm[2].length - 1;
   } else if (m) {
     const q = m[2].toLowerCase();
-    dcPop.items = docsData.members.filter(x => [x.name, ...(x.aliases || [])].some(n => n.toLowerCase().includes(q))).sort((a, b) => b.rank - a.rank).slice(0, 8);
+    dcPop.items = docsData.members.filter(x => [x.name, ...(x.aliases || [])].some(n => n.toLowerCase().includes(q))).sort((a, b) => rankLv(b.rank) - rankLv(a.rank)).slice(0, 8);
     dcPop.start = before.length - m[2].length - 1;
   } else { pop.hidden = true; dcPop.start = -1; return; }
   if (!dcPop.items.length) { pop.hidden = true; return; }
   dcPop.index = Math.min(dcPop.index, dcPop.items.length - 1);
-  pop.innerHTML = dcPop.items.map((x, i) => `<div class="opt ${i === dcPop.index ? 'sel' : ''}" data-i="${i}">${x.kind ? `<span class="all-mark k-${x.kind}">${esc(x.mark)}</span>` : roleIcon(x)}<div><div>${esc(x.name)}</div><small>${x.kind ? esc(x.sub) : `${RANK_NAMES[x.rank]}${x.native ? ' · 내 맥' : ''}`}</small></div></div>`).join('');
+  pop.innerHTML = dcPop.items.map((x, i) => `<div class="opt ${i === dcPop.index ? 'sel' : ''}" data-i="${i}">${x.kind ? `<span class="all-mark k-${x.kind}">${esc(x.mark)}</span>` : roleIcon(x)}<div><div>${esc(x.name)}</div><small>${x.kind ? esc(x.sub) : `${esc(x.label || rankName(x.rank))}${x.native ? ' · 내 맥' : ''}`}</small></div></div>`).join('');
   pop.hidden = false;
 }
 function dcMentionPick(i) {
@@ -360,6 +374,7 @@ $('doc-page').addEventListener('click', async e => {
   else if (act === 'changes') { return changesModal(no); }
   else if (act === 'reject') { return rejectModal(no); }
   else if (act === 'reopen') { doc = await docAct(no, 'reopen', {}); if (doc) toast('다시 진행으로 돌렸어요'); }
+  else if (act === 'skip') { doc = await docAct(no, 'skip', {}); if (doc) toast('다음 결재자에게 넘겼어요'); }
   else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
   else if (act === 'comment') {
     if (!note()) return;
@@ -413,26 +428,51 @@ function roleIcon(m) {
   return `<span class="role-ini">${esc((m.name || '?').slice(0, 1))}</span>`;
 }
 // ── 조직: 대표 → 부장 → 팀별(과장·대리·사원) → 팀 없음(전사 공통). 팀은 목록에서 고른다 ──
+// 조직: 직급(낮음 → 높음, 이름·순서·지시 권한) · 팀 · 팀 호칭 · 멤버(직급·팀·개인 지시 권한·같은 직급 순서)
 async function openRoles() {
   const data = await (await fetch('/api/org')).json();
+  orgData = data;
   const teams = data.teams || [];
-  const byRank = (a, b) => b.rank - a.rank || (b.native - a.native) || a.name.localeCompare(b.name, 'ko');
+  const list = data.rankList || [];
+  const top = list.length ? list[list.length - 1].id : null;
+  const byRank = (a, b) => rankLv(b.rank) - rankLv(a.rank) || (b.native - a.native);
   const ms = data.members.slice().sort(byRank);
-  const row = m => `<div class="org-row">${roleIcon(m)}<span class="org-name">${esc(m.name)}${m.native ? ' <small class="muted">내 맥</small>' : ''}</span>
-    <select data-role-id="${m.id}" aria-label="${esc(m.name)} 직급">${[4, 3, 2, 1].map(k => `<option value="${k}" ${k === m.rank ? 'selected' : ''}>${RANK_NAMES[k]}</option>`).join('')}</select>
-    <select data-team-id="${m.id}" aria-label="${esc(m.name)} 팀"><option value="">팀 없음</option>${teams.map(t => `<option ${t === m.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
-  const box = (title, list, sub = '') => `<section class="org-box"><div class="org-box-head"><b>${title}</b><small class="muted">${sub || `${list.length}명`}</small></div>
-    ${list.length ? list.map(row).join('') : '<div class="w-empty">아직 없어요</div>'}</section>`;
-  const heads = ms.filter(m => m.rank === 4);
-  const rest = ms.filter(m => m.rank < 4);
+  const peers = m => data.members.filter(x => x.rank === m.rank && (x.team || '') === (m.team || ''));
+  const dirSel = m => `<select data-direct-id="${m.id}" aria-label="${esc(m.name)} 지시 권한" title="! / 지시 권한">
+      <option value="" ${m.directOver === null ? 'selected' : ''}>지시 ${list.find(r => r.id === m.rank && r.direct) ? '가능' : '불가'} (직급 기본)</option>
+      <option value="1" ${m.directOver === true ? 'selected' : ''}>지시 가능 (개인)</option>
+      <option value="0" ${m.directOver === false ? 'selected' : ''}>지시 불가 (개인)</option></select>`;
+  const row = m => {
+    const p = peers(m);
+    const ord = p.length > 1 ? `<span class="org-ord"><button type="button" data-order-id="${m.id}" data-dir="up" title="검토 순서 앞으로" aria-label="${esc(m.name)} 검토 순서 앞으로">↑</button><button type="button" data-order-id="${m.id}" data-dir="down" title="검토 순서 뒤로" aria-label="${esc(m.name)} 검토 순서 뒤로">↓</button></span>` : '<span></span>';
+    return `<div class="org-row">${roleIcon(m)}<span class="org-name">${esc(m.name)}${m.native ? ' <small class="muted">내 맥</small>' : ''}${m.label && m.label !== rankName(m.rank) ? ` <small class="muted">${esc(m.label)}</small>` : ''}</span>
+    <select data-role-id="${m.id}" aria-label="${esc(m.name)} 직급">${list.slice().reverse().map(r => `<option value="${r.id}" ${r.id === m.rank ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+    <select data-team-id="${m.id}" aria-label="${esc(m.name)} 팀"><option value="">팀 없음</option>${teams.map(t => `<option ${t === m.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    ${dirSel(m)}${ord}</div>`;
+  };
+  const box = (title, items, sub = '') => `<section class="org-box"><div class="org-box-head"><b>${title}</b><small class="muted">${sub || `${items.length}명`}</small></div>
+    ${items.length ? items.map(row).join('') : '<div class="w-empty">아직 없어요</div>'}</section>`;
+  const heads = ms.filter(m => m.rank === top);
+  const rest = ms.filter(m => m.rank !== top);
+  const rankRows = list.slice().reverse().map((r, i, arr) => `<div class="rank-row">
+      <span class="rank-name" data-rank-rename="${r.id}" title="눌러서 이름 바꾸기">${esc(r.name)}</span>
+      <label class="rank-direct"><input type="checkbox" data-rank-direct="${r.id}" ${r.direct ? 'checked' : ''}> 지시(! /) 가능</label>
+      <span class="org-ord"><button type="button" data-rank-move="${r.id}" data-dir="up" ${i === 0 ? 'disabled' : ''} aria-label="${esc(r.name)} 더 높게">↑</button><button type="button" data-rank-move="${r.id}" data-dir="down" ${i === arr.length - 1 ? 'disabled' : ''} aria-label="${esc(r.name)} 더 낮게">↓</button></span>
+      <button type="button" class="rank-del" data-rank-del="${r.id}" ${list.length <= 1 ? 'disabled' : ''} aria-label="${esc(r.name)} 지우기">×</button></div>`).join('');
+  const labelGrid = teams.length ? `<div class="rank-labels"><span class="org-label">팀 호칭</span><small class="muted">팀마다 직급을 다르게 부를 때 (비우면 기본 이름). @호칭으로 불러도 돼요.</small>
+      <div class="rank-label-grid" style="--n:${list.length}"><span></span>${list.slice().reverse().map(r => `<b>${esc(r.name)}</b>`).join('')}
+      ${teams.map(t => `<span class="muted">${esc(t)}</span>${list.slice().reverse().map(r => `<input data-label-team="${esc(t)}" data-label-rank="${r.id}" value="${esc(((data.rankLabels || {})[t] || {})[r.id] || '')}" placeholder="${esc(r.name)}" maxlength="8" aria-label="${esc(t)} ${esc(r.name)} 호칭">`).join('')}`).join('')}</div></div>` : '';
   openModal(`<h4>조직</h4>
-    <p class="muted" style="font-size:13px">문서는 쓴 AI보다 높은 직급 순서로 검토가 올라가고 마지막은 대표가 확인해요. 팀이 있으면 같은 팀(또는 팀 없는 공통 멤버)만 검토해요. @팀이름으로 팀 전체를 부를 수 있어요.</p>
+    <p class="muted" style="font-size:13px">문서는 쓴 AI보다 높은 직급 순서로 검토가 올라가고 마지막은 대표가 확인해요. 같은 팀·같은 직급이 여럿이면 ↑↓로 정한 순서대로 한 명씩 검토해요. 지시 권한이 없는 직급은 '지시 가능'인 가장 낮은 직급까지만 부를 수 있어요.</p>
+    <div class="org-ranks"><span class="org-label">직급 <small class="muted">높음 → 낮음 · 대표는 늘 맨 위</small></span>${rankRows}
+      <form class="org-add" id="rank-add"><input id="rank-add-name" placeholder="새 직급 이름" maxlength="8" title="맨 아래 직급 바로 위에 생겨요"><button type="submit" class="ghost small round">추가</button></form></div>
     <div class="org-teams"><span class="org-label">팀</span>
       ${teams.map(t => `<span class="org-chip"><b>${esc(t)}</b><button type="button" data-team-rename="${esc(t)}" title="이름 바꾸기" aria-label="${esc(t)} 이름 바꾸기">${ICON.pen}</button><button type="button" data-team-remove="${esc(t)}" title="지우기" aria-label="${esc(t)} 지우기">×</button></span>`).join('')}
       <form class="org-add" id="org-add"><input id="org-add-name" placeholder="새 팀 이름" maxlength="12"><button type="submit" class="ghost small round">추가</button></form></div>
+    ${labelGrid}
     <div class="org-chart">
       <section class="org-box org-top"><div class="org-box-head"><b>대표</b></div><div class="org-row">${myAvatar()}<span class="org-name">${esc(myName())} ${ownerBadge()}</span><span></span><span class="muted" style="font-size:12px">방 주인</span></div></section>
-      ${box('부장', heads)}
+      ${top ? box(esc(rankName(top)), heads) : ''}
       <div class="org-teams-grid">
         ${teams.map(t => box(esc(t), rest.filter(m => m.team === t))).join('')}
         ${box('팀 없음 (전사 공통)', rest.filter(m => !m.team || !teams.includes(m.team)), '어느 팀 문서든 검토')}
@@ -446,7 +486,62 @@ async function openRoles() {
     if (res.error) return toast(res.error, true);
     toast(`${name} 팀을 만들었어요`); afterOrg();
   });
+  $('rank-add').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('rank-add-name').value.trim();
+    if (await rankOp({ op: 'add', name })) toast(`${name} 직급을 맨 아래 직급 바로 위에 만들었어요. ↑↓로 자리를 옮겨요`);
+  });
 }
+async function rankOp(body) {
+  const res = await postJson('/api/ranks', body);
+  if (res.error) { toast(res.error, true); afterOrg(); return false; }
+  afterOrg();
+  return true;
+}
+// 직급 이름 바꾸기·지우기·순서·지시 권한·팀 호칭·개인 지시 권한·같은 직급 순서
+$('modal-box').addEventListener('click', async e => {
+  const mv = e.target.closest('[data-rank-move]');
+  if (mv) return rankOp({ op: 'move', id: Number(mv.dataset.rankMove), dir: mv.dataset.dir });
+  const od = e.target.closest('[data-order-id]');
+  if (od) { const res = await postJson('/api/roles', { id: od.dataset.orderId, order: od.dataset.dir }); if (res.error) toast(res.error, true); return afterOrg(); }
+  const rn = e.target.closest('[data-rank-rename]');
+  if (rn) {
+    const id = Number(rn.dataset.rankRename);
+    const from = rn.textContent;
+    rn.outerHTML = `<input class="org-rename" id="rank-rename" value="${esc(from)}" maxlength="8" aria-label="새 직급 이름">`;
+    const inp = $('rank-rename');
+    inp.focus(); inp.select();
+    inp.addEventListener('keydown', async ev => {
+      if (ev.key === 'Escape') { ev.stopPropagation(); return openRoles(); }
+      if (ev.key !== 'Enter' || ev.isComposing) return;
+      const name = inp.value.trim();
+      if (!name || name === from) return openRoles();
+      if (await rankOp({ op: 'rename', id, name })) toast(`${from} → ${name}`);
+    });
+    return;
+  }
+  const del = e.target.closest('[data-rank-del]');
+  if (del) {
+    const id = Number(del.dataset.rankDel);
+    const others = (orgData.rankList || []).filter(r => r.id !== id).reverse();
+    const row = del.closest('.rank-row');
+    row.insertAdjacentHTML('beforeend', `<span class="rank-del-ask">이 직급 멤버·문서를 <select id="rank-del-to">${others.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>으로 옮기고 <button type="button" class="ghost small round danger" id="rank-del-ok">지우기</button></span>`);
+    del.remove();
+    $('rank-del-ok').addEventListener('click', async () => { if (await rankOp({ op: 'remove', id, to: Number($('rank-del-to').value) })) toast('직급을 지웠어요'); });
+  }
+});
+$('modal-box').addEventListener('change', async e => {
+  const rd = e.target.closest('[data-rank-direct]');
+  if (rd) return rankOp({ op: 'direct', id: Number(rd.dataset.rankDirect), value: rd.checked });
+  const lb = e.target.closest('[data-label-team]');
+  if (lb) { if (await rankOp({ op: 'label', team: lb.dataset.labelTeam, id: Number(lb.dataset.labelRank), name: lb.value.trim() })) toast(lb.value.trim() ? `${lb.dataset.labelTeam}: ${lb.value.trim()}` : '기본 이름으로 돌렸어요'); return; }
+  const dr = e.target.closest('[data-direct-id]');
+  if (dr) {
+    const res = await postJson('/api/roles', { id: dr.dataset.directId, direct: dr.value === '' ? null : dr.value === '1' });
+    if (res.error) toast(res.error, true); else toast('지시 권한을 바꿨어요');
+    return afterOrg();
+  }
+});
 async function afterOrg() { docsKey = ''; friendsKey = ''; if (typeof refresh === 'function') refresh(); openRoles(); }
 $('modal-box').addEventListener('click', async e => {
   const rn = e.target.closest('[data-team-rename]');

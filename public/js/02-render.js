@@ -71,9 +71,52 @@ function nameOf(id) {
 }
 function noOf(id) { return room.messages.findIndex(m => m.id === id) + 1; }
 
+// ── ``` 코드 블록 상자 (대화창·댓글·문서 같이). ```diff 는 +줄 초록·-줄 빨강, 그 밖의 언어는 코드 탭 문법 색 ──
+const CB_LANG = { javascript: 'js', js: 'js', ts: 'js', typescript: 'js', jsx: 'js', tsx: 'js', json: 'json', css: 'css', html: 'html', xml: 'html', md: 'md', markdown: 'md', py: 'py', python: 'py', sh: 'sh', bash: 'sh', zsh: 'sh', shell: 'sh' };
+function codeBlockHtml(lang, raw) {
+  const l = String(lang || '').trim().toLowerCase();
+  const text = String(raw || '').replace(/\n$/, '');
+  let lines;
+  if (l === 'diff' || l === 'patch') {
+    lines = text.split('\n').map(s => {
+      const k = /^@@/.test(s) ? 'hunk' : /^\+(?!\+\+ )/.test(s) ? 'add' : /^-(?!-- )/.test(s) ? 'del' : 'ctx';
+      const sign = k === 'add' || k === 'del' ? s[0] : '';
+      return `<span class="cb-line ${k}"><span class="cb-sign">${esc(sign || ' ')}</span>${esc(sign ? s.slice(1) : s) || ' '}</span>`;
+    });
+  } else {
+    const hl = CB_LANG[l] && typeof highlight === 'function' && text.length < 200000 ? highlight(text, CB_LANG[l]) : text.split('\n').map(esc);
+    lines = hl.map(s => `<span class="cb-line"><span class="lc">${s || ' '}</span></span>`);
+  }
+  return `<div class="cblock"><div class="cb-head"><span>${esc(l || '코드')}</span><button type="button" class="cb-copy" title="복사">복사</button></div><pre class="cb-body${l === 'diff' || l === 'patch' ? ' diff' : ''}">${lines.join('')}</pre></div>`;
+}
+// 글을 ``` 블록과 나머지로 나눠, 나머지는 fn으로 처리 (블록 앞뒤 빈 줄 하나는 뺀다)
+function withBlocks(text, fn) {
+  const s = String(text || '');
+  if (!s.includes('```')) return fn(s);
+  const re = /```([^\n`]*)\n([\s\S]*?)(?:\n```|$)/g;
+  let out = '', i = 0, m;
+  while ((m = re.exec(s))) {
+    out += fn(s.slice(i, m.index).replace(/\n$/, ''));
+    out += codeBlockHtml(m[1], m[2]);
+    i = re.lastIndex;
+    if (s[i] === '\n') i++;
+  }
+  return out + fn(s.slice(i));
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('.cb-copy');
+  if (!b) return;
+  const pre = b.closest('.cblock').querySelector('.cb-body');
+  const text = [...pre.querySelectorAll('.cb-line')].map(x => x.textContent.replace(/^ $/, '')).join('\n');
+  try { await navigator.clipboard.writeText(text); b.textContent = '복사됨'; setTimeout(() => { b.textContent = '복사'; }, 1200); } catch (_) { toast('복사하지 못했어요', true); }
+});
+
 // @이름 을 파란 굵은 글씨로
 // 글 속 "D7" 같은 문서 번호는 눌러서 문서를 연다 (mid: 이 글의 id)
 function withMentions(text, mid) {
+  return withBlocks(text, t => mentionsOnly(t, mid));
+}
+function mentionsOnly(text, mid) {
   const names = [...room.agents, ...room.guests.filter(g => !g.revoked)].flatMap(m => [m.name, ...(m.aliases || [])]).concat('모두', callGroups().map(g => g.name))
     .sort((a, b) => b.length - a.length)
     .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
