@@ -1062,6 +1062,12 @@ const MIME = {
 };
 
 const server = http.createServer(async (req, res) => {
+  // 공통 보안 응답 헤더 (인라인 스크립트 실행 차단·클릭재킹·MIME 스니핑 방지)
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+
   const url = new URL(req.url, `http://${req.headers.host}`);
   const parts = url.pathname.split('/').filter(Boolean);
   const isRoomApi = parts[0] === 'api' && parts[1] === 'rooms' && parts[2];
@@ -1079,7 +1085,7 @@ const server = http.createServer(async (req, res) => {
     try { same = new URL(req.headers.origin).host === req.headers.host; } catch (_) {}
     if (!same) return sendJson(res, 403, { error: '다른 사이트에서 온 요청은 받지 않아요' });
   }
-  const OPEN_PATHS = ['/login', '/api/login', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
+  const OPEN_PATHS = ['/login', '/api/login', '/js/login.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
   if (gate !== 'ok' && !OPEN_PATHS.includes(url.pathname)) {
     if (url.pathname.startsWith('/api/')) return sendJson(res, 401, { error: '로그인이 필요해요', login: true });
     res.writeHead(302, { Location: '/login' });

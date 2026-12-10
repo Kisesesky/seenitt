@@ -67,7 +67,7 @@
 :root[data-scheme="dark"] {
   --st-todo: #9ea0a6; --st-doing: #79aef0; --st-review: #f0b849; --st-done: #56c27e; --st-hold: #e57373; --st-rejected: #7e8086;
   --st-share: #66b8cf; --st-ref: #a599db; --st-agenda: #e09a52;
-  --error-line: #6e3535;
+  --error-soft: #3a1f1c; --error-line: #6e3535;
   --ok-soft: #1b3324; --ok-text: #56c27e; --ok-line: #2f6b46;
   --warn: #e6b34c; --warn-soft: #3a2d14; --warn-text: #f0c26b; --warn-line: #6b5220;
   --mark-bg: #5a4a12; --mark-text: #fff3c4;

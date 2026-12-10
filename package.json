@@ -1,0 +1,9 @@
+{
+  "name": "seenit",
+  "private": true,
+  "description": "SeenIt — 로컬 AI 단체 채팅·문서함·조직 운영 앱",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

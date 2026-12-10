@@ -4,15 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<script>
-  // 고른 색 테마를 화면이 그려지기 전에 먼저 적용 (깜빡임 방지). 자세한 건 js/01-core.js applyTheme
-  try {
-    var t = (JSON.parse(localStorage.getItem('ai-room-ui') || '{}').theme) || 'auto';
-    var darkKeys = ['seenit-dark','dark-modern','dark-plus','monokai','monokai-dimmed','solarized-dark','abyss','kimbie-dark','tomorrow-night-blue','red','hc-dark'];
-    if (t !== 'auto') document.documentElement.dataset.theme = t;
-    document.documentElement.dataset.scheme = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : (darkKeys.indexOf(t) >= 0 ? 'dark' : 'light');
-  } catch (e) {}
-</script>
+<script src="/js/00-theme.js"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -404,6 +396,7 @@
 <script src="/js/09-composer.js"></script>
 <script src="/js/10-rooms-home.js"></script>
 <script src="/js/11-docs.js"></script>
+<script src="/js/14-org.js"></script>
 <script src="/js/12-start.js"></script>
 <script src="/js/13-code.js"></script>
 </body>
