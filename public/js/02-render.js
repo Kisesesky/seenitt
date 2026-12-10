@@ -86,10 +86,11 @@ function withMentions(text, mid) {
 }
 function docLinks(html, mid) {
   if (!mid) return html;
-  html = html.replace(/(^|[\s(\[·,"'])D(\d{1,4})(?![\w가-힣])/g, (all, pre, no) => `${pre}<button type="button" class="doc-link" data-act="open-doc" data-id="${mid}" data-no="${no}">D${no}</button>`);
+  // 조사가 붙어도(D25를) 링크. 문서 목록을 받아 왔으면 없는 번호는 글자 그대로
+  html = html.replace(/(^|[\s(\[·,"'])D(\d{1,4})(?![\dA-Za-z_])/g, (all, pre, no) => (typeof hashDocs !== 'undefined' && hashDocs.nos && hashDocs.nos.size && !hashDocs.nos.has(Number(no))) ? all : `${pre}<button type="button" class="doc-link" data-act="open-doc" data-id="${mid}" data-no="${no}">D${no}</button>`);
   html = codeLinks(html, mid);
   // #12 → 그 글로 이동 (숫자는 실제 있는 글 번호만)
-  return html.replace(/(^|[\s(\[·,"'])#(\d{1,5})(?![\w가-힣])/g, (all, pre, no) => room && room.messages[no - 1]
+  return html.replace(/(^|[\s(\[·,"'])#(\d{1,5})(?![\dA-Za-z_])/g, (all, pre, no) => room && room.messages[no - 1]
     ? `${pre}<button type="button" class="doc-link msg-link" data-act="jump-no" data-id="${mid}" data-no="${no}">#${no}</button>` : all);
 }
 

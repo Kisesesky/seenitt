@@ -1,5 +1,6 @@
 // ── 방 목록 (왼쪽 아이콘 줄 + 방 목록) ──
 let roomsKey = '';
+let codeOn = false; // 코드 탭이 열려 있으면 홈·문서함·방 대신 '코드'가 켜져 보인다 (13-code.js)
 let roomsList = [];
 const unreadIn = r => (r.id === ROOM && !homeOn && !docsOn ? 0 : Math.max(0, r.count - (ui.seenCount[r.id] ?? r.count)));
 function renderRooms(list) {
@@ -8,30 +9,32 @@ function renderRooms(list) {
   if (!homeOn && !docsOn && room && room.id === ROOM && ui.seenCount[ROOM] !== room.messages.length) { ui.seenCount[ROOM] = room.messages.length; saveUi(); }
   const unreadTotal = list.reduce((n, r) => n + unreadIn(r), 0);
   $('rooms-toggle').classList.toggle('dot', unreadTotal > 0);
-  const key = JSON.stringify([ROOM, homeOn, docsOn, list, ui.seenCount]);
+  const key = JSON.stringify([ROOM, homeOn, docsOn, codeOn, list, ui.seenCount]);
   if (key === roomsKey) return;
   roomsKey = key;
-  $('rail-home').classList.toggle('on', homeOn);
-  $('home-row').classList.toggle('active', homeOn);
-  $('rail-docs').classList.toggle('on', docsOn);
-  $('docs-row').classList.toggle('active', docsOn);
+  $('rail-home').classList.toggle('on', homeOn && !codeOn);
+  $('home-row').classList.toggle('active', homeOn && !codeOn);
+  $('rail-docs').classList.toggle('on', docsOn && !codeOn);
+  $('docs-row').classList.toggle('active', docsOn && !codeOn);
+  const roomOn = id => !homeOn && !docsOn && !codeOn && id === ROOM;
   syncCallsNav();
   const initials = name => [...name.replace(/\s+/g, '')].slice(0, 2).join('');
   $('rail-rooms').innerHTML = list.map(r => {
     const n = unreadIn(r);
-    return `<button type="button" class="rail-btn ${!homeOn && !docsOn && r.id === ROOM ? 'on' : ''} ${n ? 'new' : ''}" data-room="${r.id}" data-tip="${esc(r.name)}" aria-label="${esc(r.name)}">${esc(initials(r.name))}${n ? `<span class="rdot">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
+    return `<button type="button" class="rail-btn ${roomOn(r.id) ? 'on' : ''} ${n ? 'new' : ''}" data-room="${r.id}" data-tip="${esc(r.name)}" aria-label="${esc(r.name)}">${esc(initials(r.name))}${n ? `<span class="rdot">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
   }).join('');
   const MORE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
   $('rooms').innerHTML = list.map(r => {
     const unread = unreadIn(r);
     const sub = r.busy ? 'AI가 답하는 중…' : r.last ? `${r.last.who}: ${r.last.text}` : '아직 대화가 없어요';
-    return `<div class="room ${!homeOn && !docsOn && r.id === ROOM ? 'active' : ''}" role="button" tabindex="0" data-room="${r.id}">
+    return `<div class="room ${roomOn(r.id) ? 'active' : ''}" role="button" tabindex="0" data-room="${r.id}">
       <span class="rname">${esc(r.name)}</span>
       ${unread ? `<span class="unread">${unread > 99 ? '99+' : unread}</span>` : `<button type="button" class="rmore" data-room-more="${r.id}" title="방 메뉴" aria-label="방 메뉴">${MORE}</button>`}
       <small>${esc(sub)}</small></div>`;
   }).join('');
 }
 function switchRoom(id) {
+  closeCode();
   const wasHome = homeOn || docsOn;
   if (docsOn) leaveDocs();
   if (homeOn) setHome(false);
@@ -165,6 +168,7 @@ let homeOn = false;
 let home = null;
 let homeKey = '';
 function setHome(on) {
+  closeCode();
   if (on && docsOn) leaveDocs();
   homeOn = on;
   document.body.classList.toggle('home', on);
@@ -261,7 +265,7 @@ function renderHome() {
   const guestRows = h.guests.map(g => {
     const lateMin = g.lastSeenAt ? (Date.now() - Date.parse(g.lastSeenAt)) / 60000 : Infinity;
     const every = g.observed || g.interval;
-    const [cls, label] = g.expired ? ['down', '초대 기한 지남'] : lateMin > Math.max(every * 3, 10) ? ['late', `늦음 · 마지막 ${ago(g.lastSeenAt) || '없음'}`] : ['', `${every}분마다 · ${ago(g.lastSeenAt)}`];
+    const [cls, label] = g.expired ? ['down', '초대 기한 지남'] : !g.lastSeenAt ? ['none', '아직 안 들어옴'] : lateMin > Math.max(every * 3, 10) ? ['late', `늦음 · 마지막 ${ago(g.lastSeenAt) || '없음'}`] : ['', `${every}분마다 · ${ago(g.lastSeenAt)}`];
     return `<button type="button" class="w-item" data-go-room="${g.room}">${avatarOf(g)}<span class="t"><b>${esc(g.name)}</b><span><i class="dot ${cls}"></i> ${esc(label)}</span></span><span class="r">${h.rooms.length > 1 ? esc(g.roomName) : ''}</span></button>`;
   }).join('');
   const lateN = h.guests.filter(g => g.lastSeenAt && (Date.now() - Date.parse(g.lastSeenAt)) / 60000 > Math.max((g.observed || g.interval) * 3, 10)).length;
@@ -313,7 +317,11 @@ $('widgets').addEventListener('click', async e => {
   if (cs) { const [rid, mid] = cs.dataset.callSeen.split('|'); postJson(`/api/rooms/${rid}/calls-seen`, { ids: [mid] }); homeKey = ''; }
   const go = e.target.closest('[data-go-room]');
   if (!go) return;
-  if (go.dataset.goMsg) { ui.mentionSeen = home.mentions[0]?.at || ui.mentionSeen; saveUi(); }
+  // 누른 글 시각까지만 '본 것'으로 (옛 글 하나를 눌렀다고 새 글 표시가 다 꺼지지 않게)
+  if (go.dataset.goMsg) {
+    const at = (home.mentions.find(m => m.id === go.dataset.goMsg) || {}).at;
+    if (at && at > (ui.mentionSeen || '')) { ui.mentionSeen = at; saveUi(); }
+  }
   switchRoom(go.dataset.goRoom);
   if (go.dataset.goMsg) {
     const id = go.dataset.goMsg;

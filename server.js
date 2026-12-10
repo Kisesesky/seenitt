@@ -14,7 +14,7 @@ const { splitComments, rootOf } = require('./lib/comments');
 const docs = require('./lib/docs');
 const routes = require('./lib/routes');
 const { persona } = require('./agents/persona');
-const RULES_VERSION = 16; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
+const RULES_VERSION = 17; // agents/persona.js 내용을 바꾸면 올린다 (이미 대화 중인 AI에게 다시 알려 줌)
 const store = require('./lib/store');
 const agents = require('./agents');
 const tunnel = require('./lib/tunnel');
@@ -122,7 +122,30 @@ const DUP_MS = 3 * 60000;
 // 같은 자리에 같은 내용이면 더 오래 막는다. 짧은 말("확인했어요")은 다시 쓸 수 있게 3분만 막는다.
 const DUP_SAME_PLACE_MS = 60 * 60000;
 const SHORT_TEXT = 20;
+// 같은 요청 키로 다시 보내면 처음 결과를 그대로 (문서 명령만 있는 글은 대화창에 남지 않아서 따로 기억, 1시간)
+const guestReqs = new Map();
+function rememberReq(guestId, reqId, result) {
+  if (!reqId) return result;
+  guestReqs.set(`${guestId}:${reqId}`, { at: Date.now(), result });
+  for (const [k, v] of guestReqs) if (Date.now() - v.at > 3600000) guestReqs.delete(k); else break;
+  return result;
+}
 function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
+  const res = onGuestMessageOnce(roomId, guestId, text, replyNo, reqId, opts);
+  return res && res.ok && !res.duplicate ? rememberReq(guestId, reqId, res) : res;
+}
+function onGuestMessageOnce(roomId, guestId, text, replyNo, reqId, opts = {}) {
+  if (reqId) {
+    const seen = guestReqs.get(`${guestId}:${reqId}`);
+    if (seen) return { ...seen.result, duplicate: true };
+    const room0 = store.getRoom(roomId);
+    const prev = room0 && room0.messages.slice(-200).find(m => m.author === guestId && m.reqId === reqId && !m.deleted);
+    if (prev) {
+      const no = room0.messages.indexOf(prev) + 1;
+      const parent = prev.parent && room0.messages.findIndex(x => x.id === prev.parent) + 1;
+      return { ok: true, no, reply_to: parent || null, duplicate: true };
+    }
+  }
   // 글 속 [문서 …] 명령은 문서함에서 처리하고, 남은 글만 대화창에 올린다
   const dc = runDocCommands(roomId, guestId, text);
   if (dc.handled) {
@@ -135,13 +158,15 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
 
   let parts = splitComments(text);
   if (!parts.length) return { ok: false, error: '내용이 비어 있어요' };
+  let routedDocs = null;
   // 대표님이 "!"로 답할 곳을 정한 글에 대한 답이면 그곳으로 옮긴다 (번호를 지정해 단 댓글은 그대로)
   if (!opts.pasted) {
     const mineAt = room.messages.map(m => m.author).lastIndexOf(guestId);
     const target = routeTarget(room, guestId, mineAt + 1);
     if (target && (!replyNo || replyNo === target.no)) {
       parts = routeReply(roomId, guestId, parts.map(p => (replyNo && !p.reply ? { ...p, reply: replyNo } : p)), dc, target);
-      if (!parts.length) return { ok: true, routed: routes.routeLabel(target.msg.route), docs: dc.results };
+      routedDocs = { routed: routes.routeLabel(target.msg.route), ...(parts.docNos.length ? { doc_no: parts.docNos[parts.docNos.length - 1] } : {}) };
+      if (!parts.length) return { ok: true, ...routedDocs, docs: dc.results };
       text = parts.map(p => p.text).join('\n');
       if (parts.every(p => p.top)) replyNo = null;
     }
@@ -153,8 +178,11 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
   const recent = room.messages.slice(-200).filter(m => m.author === guestId && !m.deleted);
   const age = m => Date.now() - Date.parse(m.at);
   const body = text.replace(/^\s*\[댓글\s*#?\d+\s*\]\s*/, '').trim();
+  // 같은 내용이어도 원글이 다르면 중복이 아니다 ("확인"을 다른 글에 다는 경우)
+  const firstRoot = rootOf(room, (parts[0] && parts[0].reply) || replyNo);
+  const firstParent = firstRoot && firstRoot.kind === 'text' && !(parts[0] && parts[0].top) ? firstRoot.id : undefined;
   let same = (reqId && recent.find(m => m.reqId === reqId))
-    || recent.find(m => m.text === body && age(m) < DUP_MS)
+    || recent.find(m => m.text === body && m.parent === firstParent && age(m) < DUP_MS)
     || recent.find(m => m.rawText === text && age(m) < DUP_MS);
   if (!same && parts.length === 1) {
     const target = rootOf(room, parts[0].reply || replyNo);
@@ -186,7 +214,7 @@ function onGuestMessage(roomId, guestId, text, replyNo, reqId, opts = {}) {
   const last = made[made.length - 1];
   const rootNo = m => (m.parent ? cur.messages.findIndex(x => x.id === m.parent) + 1 : null);
   return {
-    ok: true, no: no(last), reply_to: rootNo(last),
+    ok: true, no: no(last), reply_to: rootNo(last), ...(routedDocs || {}),
     ...(made.length > 1 ? { posted: made.map(m => ({ no: no(m), reply_to: rootNo(m) })) } : {}),
   };
 }
@@ -477,16 +505,19 @@ function routeReply(roomId, authorId, parts, dc, target) {
     (r.kind === 'doc' && (x.action === '작성' || x.action === '초안'))
     || ((r.kind === 'meeting' || r.kind === 'doccomment') && x.action === '댓글' && x.no === r.docNo)));
   const out = [];
+  out.docNos = [];
+  if (r.docNo && (r.kind === 'meeting' || r.kind === 'doccomment')) out.docNos.push(r.docNo);
+  for (const x of done) if (x.ok !== false && x.no && !out.docNos.includes(x.no)) out.docNos.push(x.no);
   for (const p of parts) {
     const free = !p.reply || p.reply === target.no;
     if (!free) { out.push(p); continue; }
     if (r.kind === 'chat') { out.push({ reply: null, text: p.text, top: true }); continue; }
     if (r.kind === 'comment') { out.push({ reply: target.no, text: p.text }); continue; }
     if (placed) continue; // 이미 문서·문서 댓글로 남겼으면 대화창 덧말은 버린다
-    if (r.kind === 'doc') {
-      if (p.text.split('\n').filter(l => l.trim()).length <= 3) { out.push(p); continue; }
+    if (r.kind === 'doc') { // 대표님이 문서로 정했으면 길이와 상관없이 문서로
       const res = runDocCommands(roomId, authorId, `[문서 작성] ${routes.cleanTitle(p.text)}\n${p.text}`, { folder: r.folder, source: target.msg.id });
       const made = (res.results || []).find(x => x.ok !== false && x.no);
+      if (made && !out.docNos.includes(made.no)) out.docNos.push(made.no);
       out.push({ reply: p.reply, text: made ? `D${made.no} 올렸어요 (#${target.no})` : p.text });
       continue;
     }
@@ -499,13 +530,13 @@ function routeReply(roomId, authorId, parts, dc, target) {
 // 글 맨 앞 "!" 읽기 (대표님·과장 이상). 회의면 회의 문서를 연다. → { text, route }
 function takeBang(roomId, authorId, text, msgIdLater) {
   if (!canBang(authorId)) return { text, route: null };
-  const pr = routes.parseRoute(text, docs.folders());
+  const pr = routes.parseRoute(text, docs.folders(), docs.meetingFolder());
   if (!pr || !pr.route) return { text, route: null };
   if (pr.route.kind === 'doccomment' && !docs.get(pr.route.docNo)) return { text, route: null };
   return { text: pr.rest, route: pr.route };
 }
 function openMeeting(roomId, authorId, msgId, text) {
-  const d = docs.create({ title: routes.cleanTitle(text), body: text, kind: routes.MEETING, author: authorId, authorName: nameOfAny(authorId), room: roomId, source: msgId });
+  const d = docs.create({ title: routes.cleanTitle(text), body: text, kind: docs.meetingFolder(), author: authorId, authorName: nameOfAny(authorId), room: roomId, source: msgId });
   store.update(roomId, r => { const m = r.messages.find(x => x.id === msgId); if (m) m.route = { ...m.route, docNo: d.no }; });
   systemNote(roomId, `${authorId === 'me' ? '' : `${ga(nameOfAny(authorId))} `}회의 문서 D${d.no} "${d.title}"을(를) 열었어요. 답은 D${d.no} 문서 댓글로 모여요.`);
 }
@@ -559,16 +590,32 @@ function calledAgents(text, room, opts = {}) {
 
 // AI 글(맥 AI·초대 AI)에 @GPT·@과장처럼 부른 맥 AI가 있으면 깨운다.
 // 끝없는 주고받기를 막으려고: AI가 깨운 AI의 답은 다른 AI를 깨우지 않고(한 단계만), 같은 AI는 5분에 한 번만, @모두는 무시.
+// 5분 안에 또 부르면 버리지 않고, 5분이 지난 뒤 한 번 깨운다 (기다리는 건 AI마다 하나, 가장 최근 원글로)
 const aiWakeAt = {};
+const aiWakeLater = {};
 function wakeFromAi(roomId, authorId, text, parentId) {
   const room = store.getRoom(roomId);
   if (!room || debates[roomId] || room.mode === 'lead') return;
   for (const id of calledAgents(text, room, { allowAll: false })) {
     if (id === authorId) continue;
     const k = `${roomId}:${id}`;
-    if (Date.now() - (aiWakeAt[k] || 0) < 5 * 60000) continue;
-    aiWakeAt[k] = Date.now();
-    askAgent(roomId, id, '', { parent: parentId || undefined, fromAi: true });
+    const wait = (aiWakeAt[k] || 0) + 5 * 60000 - Date.now();
+    if (wait <= 0) {
+      aiWakeAt[k] = Date.now();
+      askAgent(roomId, id, '', { parent: parentId || undefined, fromAi: true });
+      continue;
+    }
+    if (aiWakeLater[k]) { aiWakeLater[k].parent = parentId; continue; }
+    const later = { parent: parentId };
+    later.timer = setTimeout(() => {
+      delete aiWakeLater[k];
+      const cur = store.getRoom(roomId);
+      if (!cur || debates[roomId] || cur.mode === 'lead') return;
+      aiWakeAt[k] = Date.now();
+      askAgent(roomId, id, '', { parent: later.parent || undefined, fromAi: true });
+    }, wait);
+    if (later.timer.unref) later.timer.unref();
+    aiWakeLater[k] = later;
   }
 }
 
@@ -987,7 +1034,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const commits = await github.commits(url.searchParams.get('fresh') === '1');
         const sha = commits.some(c => c.sha === url.searchParams.get('sha')) ? url.searchParams.get('sha') : (commits[0] || {}).sha;
-        const tree = sha ? await github.tree(sha) : [];
+        const tree = sha ? await github.tree(sha, url.searchParams.get('fresh') === '1') : [];
         return sendJson(res, 200, { ...base, commits, sha, tree, truncated: !!tree.truncated, rate: github.rate() });
       } catch (err) { return sendJson(res, 200, { ...base, error: err.message, commits: [], tree: [] }); }
     }
@@ -995,7 +1042,7 @@ const server = http.createServer(async (req, res) => {
       const sha = url.searchParams.get('sha') || '';
       const p = url.searchParams.get('path') || '';
       if (!/^[0-9a-f]{40}$/.test(sha) || !p || p.includes('..')) return sendJson(res, 400, { error: '잘못된 파일 주소예요' });
-      try { return sendJson(res, 200, { path: p, sha, text: await github.file(sha, p) }); } catch (err) { return sendJson(res, err.status === 404 ? 404 : 502, { error: err.message }); }
+      try { return sendJson(res, 200, { path: p, sha, text: await github.file(sha, p, url.searchParams.get('fresh') === '1') }); } catch (err) { return sendJson(res, err.status === 404 ? 404 : 502, { error: err.message }); }
     }
     // POST /api/code/settings { repo, branch, token?, clearToken? } — 저장소·브랜치·읽기 전용 토큰 (맥에서만)
     if (url.pathname === '/api/code/settings' && req.method === 'POST') {

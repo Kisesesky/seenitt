@@ -2,7 +2,7 @@
 function mentionCandidates() {
   if (!room) return [];
   return [
-    ...room.agents.map(a => ({ id: a.id, name: a.name, sub: (a.aliases && a.aliases.length ? `원래 ${a.aliases[0]} · ` : '') + nativeState(a)[1] })),
+    ...room.agents.map(a => ({ id: a.id, name: a.name, aliases: a.aliases || [], sub: (a.aliases && a.aliases.length ? `원래 ${a.aliases[0]} · ` : '') + nativeState(a)[1] })),
     ...activeGuests().map(g => ({ id: g.id, name: g.name, sub: '초대한 AI · ' + guestState(g)[1] })),
     { id: null, name: '모두', sub: '내 맥의 AI 모두 부르기' },
     ...callGroups().map(g => ({ id: null, name: g.name, sub: `${g.members.length}명 · ${g.members.map(id => nameOf(id)).join(', ')}` })),
@@ -45,16 +45,24 @@ function resolveCalls(text) {
   return { to: [...to], grouped, unknown };
 }
 // 입력칸 위 안내: 묶음으로 부르면 받을 사람을 미리, 모르는 이름이면 빨갛게
+// 인식된 지정은 칩으로: "→ 댓글로 답받기", "/마감 · 보내기 전 확인"
+const SLASH_CHIP = { 문서: '새 문서 만들기', 요약: 'AI 요약 보기', 할일: '할 일에 저장', 인박스: '나를 부른 글로', 마감: '마감 지시 · 보내기 전 확인', 승인: '[승인 요청]으로 올리기', 투표: '투표 만들기' };
 function drawCallHint(input, hint) {
   if (!room) return;
-  const r = resolveCalls(input.value);
-  const bang = bangOf(input.value);
-  hint.hidden = !r.grouped && !r.unknown.length && !bang;
-  hint.classList.toggle('bad', !!r.unknown.length || !!(bang && bang.unknown));
-  hint.textContent = r.unknown.length ? `${r.unknown.join(', ')}: 없는 이름이에요. 보내기 전에 고쳐 주세요.`
-    : bang && bang.unknown ? `${bang.unknown}: 모르는 명령이에요. 이대로 보내면 보통 글로 올라가요.`
-    : bang ? `답할 곳 ${bang.label}${r.grouped ? ` · 받는 사람 ${r.to.length}명: ${r.to.map(id => nameOf(id)).join(', ')}` : ''}`
-    : `받는 사람 ${r.to.length}명: ${r.to.map(id => nameOf(id)).join(', ')}`;
+  const v = input.value;
+  const r = resolveCalls(v);
+  const bang = bangOf(v);
+  const sl = slashScan(v);
+  const chips = [];
+  if (sl && sl.known) chips.push(`<span class="hint-chip k-cmd">/${esc(sl.name)} · ${esc(SLASH_CHIP[sl.name] || '')}</span>`);
+  if (bang && bang.label) chips.push(`<span class="hint-chip k-bang">→ ${esc(bang.chip)}</span>`);
+  const bad = r.unknown.length ? `${r.unknown.join(', ')}: 없는 이름이에요. 보내기 전에 고쳐 주세요.`
+    : bang && bang.unknown ? (bang.why ? `${bang.why} 이대로 보내면 보통 글로 올라가요.` : `${bang.unknown}: 모르는 명령이에요. 이대로 보내면 보통 글로 올라가요.`)
+    : sl && sl.name && !sl.known ? `/${sl.name}: 없는 명령이에요.` : '';
+  const who = r.grouped ? `받는 사람 ${r.to.length}명: ${r.to.map(id => nameOf(id)).join(', ')}` : '';
+  hint.hidden = !bad && !chips.length && !who;
+  hint.classList.toggle('bad', !!bad);
+  hint.innerHTML = bad ? esc(bad) : `${chips.join('')}${who ? `<span>${esc(who)}</span>` : ''}`;
 }
 
 // ── `/` 명령 · `#` 연결 ──
@@ -68,50 +76,90 @@ const COMMANDS = [
   { name: '승인', fill: '/승인 ', sub: '[승인 요청] 줄로 올리기 · /승인 내용' },
   { name: '투표', fill: '/투표 ', sub: '버튼 투표 · /투표 짜장 짬뽕 또는 /투표 점심? | 짜장 | 짬뽕' },
 ];
-// "!" 답할 곳 (서버 lib/routes.js와 같은 규칙). 글 맨 앞, 뒤에 공백·줄끝일 때만
+// "!" 답할 곳 (서버 lib/routes.js와 같은 규칙): 맨 앞(앞 공백 허용) 또는 말 중간의 공백·줄바꿈 뒤, 뒤에 공백·줄 끝.
+// 말 중간에서는 정해진 명령 낱말만. 코드·인용 안은 무시. 처음 하나만.
 const BANG_BASE = [
   { name: '!대화창', sub: 'AI가 대화창에 새 글로 답해요' },
   { name: '!댓글', sub: 'AI가 이 글의 댓글로 답해요' },
-  { name: '!문서', sub: 'AI가 문서로 써요 (3줄 넘는 답) · !문서:폴더 로 폴더 지정' },
+  { name: '!문서', sub: 'AI가 문서로 써요 · !문서:폴더 로 폴더 지정' },
   { name: '!회의', sub: '회의 문서를 하나 열고, 모두의 답을 그 문서 댓글로 모아요' },
   { name: '!문서댓글 D', sub: '정한 문서의 문서 댓글로 답해요 · 예: !문서댓글 D21' },
 ];
 function folderList() { return hashDocs.kinds || ['회의', '기획', '디자인', '코드', '보고', '개발요청', '일반']; }
-function bangOf(text) {
-  const m = String(text || '').match(/^!([^\s!][^\s]*)(?=\s|$)/);
-  if (!m) return null;
-  const tok = m[1], rest = text.slice(m[0].length);
-  if (tok === '대화창') return { label: '→ 대화창' };
-  if (tok === '댓글') return { label: '→ 댓글' };
-  if (tok === '문서댓글') { const d = rest.match(/^\s+D?(\d{1,5})(?=\s|$)/i); return d ? { label: `→ 문서댓글 D${d[1]}` } : { unknown: '!문서댓글 (문서 번호를 적어 주세요)' }; }
+const meetingName = () => hashDocs.meeting || '회의';
+function maskCode(s) {
+  return s.replace(/```[\s\S]*?(?:```|$)/g, x => x.replace(/[^\n]/g, ' '))
+    .replace(/`[^`\n]*`/g, x => ' '.repeat(x.length))
+    .replace(/^[ \t]*>.*$/gm, x => ' '.repeat(x.length));
+}
+function bangClassify(tok, after) {
+  if (tok === '대화창') return { label: '→ 대화창', chip: '대화창 새 글로 답받기', used: 0 };
+  if (tok === '댓글') return { label: '→ 댓글', chip: '댓글로 답받기', used: 0 };
+  if (tok === '문서댓글') {
+    const d = after.match(/^[ \t]+D?(\d{1,5})(?=\s|$)/i);
+    if (!d) return { unknown: '!문서댓글 (문서 번호를 적어 주세요)' };
+    if (hashDocs.nos && hashDocs.nos.size && !hashDocs.nos.has(Number(d[1]))) return { unknown: `!문서댓글 D${d[1]}`, why: `D${d[1]}: 없는 문서예요.`, used: d[0].length };
+    return { label: `→ 문서댓글 D${d[1]}`, chip: `D${d[1]} 문서 댓글로 답받기`, used: d[0].length };
+  }
   const f = tok === '문서' ? '일반' : /^문서[:：]/.test(tok) ? tok.slice(3) : tok;
-  if (f === '회의') return { label: '→ 회의 문서' };
-  if (folderList().includes(f) && (tok === '문서' || f !== '일반')) return { label: `→ 문서${f !== '일반' ? ` (${f})` : ''}` };
+  if (f === '회의' || f === meetingName()) return { label: '→ 회의 문서', chip: '회의 문서를 열고 문서 댓글로 모으기', used: 0 };
+  if (folderList().includes(f)) return { label: `→ 문서${f !== '일반' ? ` (${f})` : ''}`, chip: `문서로 답받기${f !== '일반' ? ` · ${f} 폴더` : ''}`, used: 0 };
   return { unknown: `!${tok}` };
 }
+// → { at, len, lead, label, chip } | { at, len, lead, unknown } | null  (at·len: 지울/칠할 글자 범위)
+function bangScan(text) {
+  const s = String(text || '');
+  const masked = maskCode(s);
+  const re = /(^|\s)!([^\s!][^\s]*)(?=\s|$)/g;
+  let m;
+  while ((m = re.exec(masked))) {
+    const at = m.index + m[1].length;
+    const tok = s.slice(at + 1, at + 1 + m[2].length);
+    const lead = !s.slice(0, at).trim();
+    const r = bangClassify(tok, s.slice(at + 1 + tok.length));
+    if (r.label) return { at, len: 1 + tok.length + r.used, lead, label: r.label, chip: r.chip };
+    if (lead || r.used) return { at, len: 1 + tok.length + (r.used || 0), lead, unknown: r.unknown, why: r.why };
+  }
+  return null;
+}
+function bangOf(text) { return bangScan(text); }
+// "/" 명령: 글 맨 앞, 또는 맨 앞 @이름들 바로 뒤 ("@지피티 /요약 30"). 파일 경로·1/2 때문에 중간은 안 받음
+function slashScan(text) {
+  const m = String(text || '').match(/^(\s*(?:@[^\s@]+\s+)*)\/([가-힣A-Za-z]*)/);
+  if (!m || (m[2] && !/[가-힣]/.test(m[2]))) return null;
+  const cmd = COMMANDS.find(c => c.name === m[2]);
+  return { lead: m[1], at: m[1].length, len: 1 + m[2].length, name: m[2], known: !!cmd };
+}
 function bangCandidates(q) {
-  const folders = folderList().filter(f => f !== '일반' && f !== '회의').map(f => ({ name: `!${f}`, sub: `문서로 · ${f} 폴더` }));
-  const docsN = hashDocs.list.slice(0, 8).map(d => ({ name: `!문서댓글 D${d.no}`, sub: `${d.title} 문서 댓글로` }));
-  return [...BANG_BASE, ...folders, ...docsN].filter(c => !q || c.name.slice(1).startsWith(q)).slice(0, 20)
+  const folders = folderList().filter(f => f !== '일반' && f !== meetingName()).map(f => ({ name: `!${f}`, sub: `문서로 · ${f} 폴더` }));
+  const base = [...BANG_BASE, { name: '!일반', sub: '문서로 · 일반 폴더' }, ...folders];
+  const docsN = (/^문서댓글/.test(q || '') ? hashDocs.list : hashDocs.list.slice(0, 8)).map(d => ({ name: `!문서댓글 D${d.no}`, sub: `${d.title} 문서 댓글로` }));
+  return [...base, ...docsN].filter(c => !q || c.name.slice(1).startsWith(q) || (q.startsWith('문서댓글') && c.name.slice(1).replace(' D', ' ').startsWith(q.replace(/ D?/, ' ')))).slice(0, 20)
     .map(c => ({ ...c, kind: 'bang', mark: '!', fill: c.name.endsWith(' D') ? c.name : c.name + ' ' }));
 }
-let hashDocs = { at: 0, list: [] };
+let hashDocs = { at: 0, list: [], nos: null };
 async function loadHashDocs() {
   if (Date.now() - hashDocs.at < 60000) return false;
   hashDocs.at = Date.now();
-  try { const d = await (await fetch('/api/docs')).json(); hashDocs.list = (d.docs || []).slice().sort((a, b) => b.no - a.no).slice(0, 30); hashDocs.kinds = d.kinds; } catch (_) {}
+  try {
+    const d = await (await fetch('/api/docs')).json();
+    const all = (d.docs || []).slice().sort((a, b) => b.no - a.no);
+    hashDocs.list = all;
+    hashDocs.nos = new Set(all.map(x => x.no));
+    hashDocs.kinds = d.kinds;
+    hashDocs.meeting = d.meeting;
+  } catch (_) {}
   return true;
 }
-// `#` 목록: 최근 글 번호 + 문서 번호
+// `#` 목록: 최근 글 번호 + 문서 번호 (검색 먼저, 자르기 나중)
 function hashCandidates(q) {
   const msgs = (room ? room.messages : []).map((m, i) => ({ m, no: i + 1 }))
-    .filter(x => !x.m.parent && !x.m.deleted && x.m.kind === 'text' && x.m.text).slice(-40).reverse()
+    .filter(x => !x.m.parent && !x.m.deleted && x.m.kind === 'text' && x.m.text).reverse()
     .map(x => ({ kind: 'hash', name: '#' + x.no, ins: '#' + x.no, mark: '#', sub: `${nameOf(x.m.author)}: ${x.m.text.replace(/\s+/g, ' ').slice(0, 40)}` }));
   const ds = hashDocs.list.map(d => ({ kind: 'hash', name: 'D' + d.no, ins: 'D' + d.no, mark: 'D', sub: `${d.title} · ${d.status}` }));
-  const all = [...ds.slice(0, 6), ...msgs];
-  if (!q) return all.slice(0, 30);
+  if (!q) return [...ds.slice(0, 6), ...msgs.slice(0, 24)];
   const ql = q.toLowerCase();
-  return all.filter(c => c.name.toLowerCase().replace('#', '').startsWith(ql.replace(/^d(?=\d)/, 'd')) || c.name.toLowerCase().startsWith(ql) || c.sub.toLowerCase().includes(ql)).slice(0, 30);
+  return [...ds, ...msgs].filter(c => c.name.toLowerCase().replace('#', '').startsWith(ql) || c.name.toLowerCase().startsWith(ql) || c.sub.toLowerCase().includes(ql)).slice(0, 30);
 }
 // 투표 글 읽기: "[투표] 질문" 다음 "- 항목" 줄들
 function pollOf(m) {
@@ -148,9 +196,15 @@ function parsePoll(rest) {
 }
 // 보낸 글이 명령이면 처리. { done } = 여기서 끝, { send } = 바꾼 글을 방에 올림, null = 명령 아님
 async function runCommand(text, { parent } = {}) {
-  const m = text.match(/^\/([가-힣A-Za-z]+)(?:[ \t]+([\s\S]*))?$/);
-  if (!m || !/[가-힣]/.test(m[1])) return null; // "/Users/..." 같은 글은 그대로 보냄
-  const name = m[1]; const rest = (m[2] || '').trim();
+  // 맨 앞 @이름들 뒤의 명령도 받는다: "@지피티 /요약 30" · "@GPT /마감 10 정리" → 부른 이름은 내용 앞에 붙인다
+  const lm = text.match(/^((?:@[^\s@]+\s+)*)\/([가-힣A-Za-z]+)(?:[ \t]+([\s\S]*))?$/);
+  if (!lm || !/[가-힣]/.test(lm[2])) return null; // "/Users/..." 같은 글은 그대로 보냄
+  const at = lm[1].trim();
+  const m = [null, lm[2], lm[3]];
+  const name = m[1];
+  const rest0 = (m[2] || '').trim();
+  const withAt = t => (at ? `${at} ${t}` : t);
+  const rest = name === '마감' ? rest0.replace(/^(\d{1,4}\s*분?)\s+/, (x, n) => `${n} ${at ? at + ' ' : ''}`) : name === '할일' ? withAt(rest0) : rest0;
   const cmd = COMMANDS.find(c => c.name === name);
   if (!cmd) { toast(`/${name}: 없는 명령이에요. /를 치면 쓸 수 있는 명령이 나와요`, true); return { keep: true }; }
   if (name === '인박스') { setView('mentions'); return { done: true }; }
@@ -186,12 +240,12 @@ async function runCommand(text, { parent } = {}) {
   }
   if (name === '승인') {
     if (!rest) { toast('/승인 다음에 내용을 적어 주세요', true); return { keep: true }; }
-    return { send: `[승인 요청] ${rest}` };
+    return { send: withAt(`[승인 요청] ${rest}`) };
   }
   if (name === '투표') {
     const p = parsePoll(rest);
     if (p.options.length < 2) { toast('항목을 두 개 이상 적어 주세요 · 예: /투표 짜장 짬뽕', true); return { keep: true }; }
-    return { send: `[투표] ${p.question}\n${p.options.map(o => '- ' + o).join('\n')}` };
+    return { send: withAt(`[투표] ${p.question}\n${p.options.map(o => '- ' + o).join('\n')}`) };
   }
   if (name === '마감') {
     const mm = rest.match(/^(\d{1,4})\s*분?\s+([\s\S]+)$/);
@@ -225,20 +279,78 @@ function confirmBox(html, yes) {
   });
 }
 
+// ── 입력창 강조: textarea 뒤에 같은 글꼴·여백의 층을 깔고, 인식된 !명령·/명령·@이름·#번호를 칠한다 ──
+// 글자 폭이 달라지면 커서가 어긋나서 굵기 대신 색·바탕·밑줄만 쓴다. 문제가 생기면 강조를 끄고 원래 입력창으로.
+function hlRanges(text, isName) {
+  const out = [];
+  const add = (a, b, cls) => { if (b > a && !out.some(r => a < r[1] && b > r[0])) out.push([a, b, cls]); };
+  const bang = bangScan(text);
+  if (bang) add(bang.at, bang.at + bang.len, bang.unknown ? 'hl-bad' : 'hl-cmd');
+  const sl = slashScan(text);
+  if (sl && sl.name) add(sl.at, sl.at + sl.len, sl.known ? 'hl-cmd' : 'hl-bad');
+  const masked = maskCode(text);
+  let m;
+  const at = /(^|\s)@([^\s@]+)/g;
+  while ((m = at.exec(masked))) { const a = m.index + m[1].length; const ok = isName ? isName(m[2]) : true; if (ok !== null) add(a, a + 1 + m[2].length, ok ? 'hl-at' : 'hl-bad'); }
+  const ref = /(^|[\s(])(#\d+|D\d+)(?![\dA-Za-z_])/g;
+  while ((m = ref.exec(masked))) { const a = m.index + m[1].length; add(a, a + m[2].length, 'hl-ref'); }
+  return out.sort((x, y) => x[0] - y[0]);
+}
+function attachHL(ta, isName) {
+  if (!ta || ta.dataset.hl) return null;
+  ta.dataset.hl = '1';
+  const layer = document.createElement('div');
+  layer.className = 'hl-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  ta.parentNode.insertBefore(layer, ta);
+  let last = null;
+  const COPY = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'tabSize', 'textIndent', 'wordSpacing'];
+  const sync = () => {
+    try {
+      const v = ta.value;
+      const cs = getComputedStyle(ta);
+      for (const k of COPY) layer.style[k] = cs[k];
+      Object.assign(layer.style, { left: ta.offsetLeft + ta.clientLeft + 'px', top: ta.offsetTop + ta.clientTop + 'px', width: ta.clientWidth + 'px', height: ta.clientHeight + 'px' });
+      if (v !== last) {
+        last = v;
+        let html = '', i = 0;
+        for (const [a, b, cls] of hlRanges(v, isName)) { html += esc(v.slice(i, a)) + `<span class="${cls}">${esc(v.slice(a, b))}</span>`; i = b; }
+        layer.innerHTML = html + esc(v.slice(i)) + '\n';
+      }
+      layer.scrollTop = ta.scrollTop;
+      ta.classList.add('hl-on');
+    } catch (_) { ta.classList.remove('hl-on'); layer.textContent = ''; }
+  };
+  ['input', 'scroll', 'focus', 'keyup', 'select'].forEach(ev => ta.addEventListener(ev, sync));
+  new ResizeObserver(sync).observe(ta);
+  // 코드가 value를 바꿀 때(보낸 뒤 비우기 등)도 따라가게
+  const timer = setInterval(() => { if (!ta.isConnected) return clearInterval(timer); if (ta.value !== last) sync(); }, 400);
+  sync();
+  return sync;
+}
+// 대화창·댓글창: 지금 방의 멤버 이름으로 @를 확인 (모두·묶음 포함). 방이 없으면 칠하지 않음
+const roomNameCheck = t => {
+  if (!room) return null;
+  if (['나', '모두', 'all', 'everyone'].some(n => nameHit(t, n))) return true;
+  return !resolveCalls('@' + t).unknown.length;
+};
+
 function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
+  const hlSync = attachHL(input, roomNameCheck);
   const pop = { open: false, items: [], index: 0, start: 0, end: 0 };
   // 높이는 글에 맞추고, 최대 높이를 넘을 때만 스크롤바를 보여 준다
   const size = () => {
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 160) + 'px';
     input.style.overflowY = input.scrollHeight > 160 ? 'auto' : 'hidden';
+    if (hlSync) hlSync();
   };
   const close = () => { pop.open = false; pop.index = 0; popEl.hidden = true; };
   const draw = () => {
     popEl.hidden = false;
     popEl.innerHTML = pop.items.map((c, i) => `
       <div class="opt ${i === pop.index ? 'sel' : ''}" data-i="${i}">
-        ${c.id ? charEl(c.id) : `<span class="all-mark">${esc(c.mark || '@')}</span>`}
+        ${c.id ? charEl(c.id) : `<span class="all-mark k-${c.kind || 'at'}">${esc(c.mark || '@')}</span>`}
         <div><div>${esc(c.name)}</div><small>${esc(c.sub)}</small></div>
       </div>`).join('');
     const selEl = popEl.querySelector('.opt.sel');
@@ -248,25 +360,25 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
     const caret = input.selectionStart;
     const before = input.value.slice(0, caret);
     let items, start;
-    const cm = before.match(/^\/([^\s/]*)$/); // 명령: 글 맨 앞에서만
-    const bm = before.match(/^!([^\s!]*(?: D?\d*)?)$/); // ! 답할 곳: 글 맨 앞에서만 (댓글에서도)
+    const cm = before.match(/^(\s*(?:@[^\s@]+\s+)*)\/([^\s/]*)$/); // 명령: 글 맨 앞, 또는 맨 앞 @이름들 뒤
+    const bm = before.match(/(^|\s)!([^\s!]*(?: D?\d*)?)$/); // ! 답할 곳: 맨 앞 또는 공백 뒤 (댓글에서도)
     const hm = before.match(/(^|\s)#([^\s#]*)$/);
     const m = before.match(/(^|\s)@([^\s@]*)$/);
     if (bm) {
       loadHashDocs().then(got => { if (got && pop.open && pop.kind === 'bang') update(); });
-      items = bangCandidates(bm[1]);
-      start = 0;
+      items = bangCandidates(bm[2]);
+      start = caret - bm[2].length - 1;
     } else if (cm) {
-      const q = cm[1];
+      const q = cm[2];
       items = COMMANDS.filter(c => !q || c.name.startsWith(q)).map(c => ({ ...c, kind: 'cmd', mark: '/', name: '/' + c.name }));
-      start = 0;
+      start = cm[1].length;
     } else if (hm) {
       loadHashDocs().then(got => { if (got && pop.open && pop.kind === 'hash') update(); });
       items = hashCandidates(hm[2]);
       start = caret - hm[2].length - 1;
     } else if (m) {
       const q = m[2].toLowerCase();
-      items = mentionCandidates().filter(c => !q || c.name.toLowerCase().includes(q));
+      items = mentionCandidates().filter(c => !q || c.name.toLowerCase().includes(q) || (c.aliases || []).some(a => a.toLowerCase().includes(q)));
       start = caret - m[2].length - 1;
     } else return close();
     if (!items.length) return close();
@@ -305,7 +417,10 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
     if (pop.open && !e.isComposing) {
       if (e.key === 'ArrowDown') { e.preventDefault(); pop.index = (pop.index + 1) % pop.items.length; return draw(); }
       if (e.key === 'ArrowUp') { e.preventDefault(); pop.index = (pop.index - 1 + pop.items.length) % pop.items.length; return draw(); }
-      const done = pop.kind === 'cmd' && e.key === 'Enter' && input.value.trim() === pop.items[pop.index].fill.trim();
+      // 다 친 명령은 Enter로 바로 보낸다: "/인박스", "!문서댓글 D21"
+      const typed = input.value.slice(pop.start, pop.end).trim();
+      const done = e.key === 'Enter' && ((pop.kind === 'cmd' && input.value.trim().endsWith(pop.items[pop.index].fill.trim()) && typed === pop.items[pop.index].fill.trim())
+        || (pop.kind === 'bang' && pop.items.some(c => c.name === typed) && /\d$/.test(typed)));
       if (done) close(); // "/인박스"처럼 다 친 명령은 Enter로 바로 실행
       else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return pick(pop.index); }
       if (e.key === 'Escape') { e.preventDefault(); return close(); }
@@ -326,12 +441,12 @@ function makeComposer({ input, popEl, form, sendBtn, getParent, attacher }) {
     if (sending) return;
     let text = input.value.trim();
     if (attacher && attacher.busy()) return toast('사진을 올리는 중이에요. 잠시만요');
-    if (text.startsWith('/')) {
+    if (slashScan(text)) {
       sending = true;
       let r;
       try { r = await runCommand(text, { parent: getParent() }); } finally { sending = false; }
       if (r && r.keep) return;
-      if (r && r.done) { input.value = ''; size(); form.classList.remove('ready'); close(); return; }
+      if (r && r.done) { input.value = ''; size(); form.classList.remove('ready'); close(); hint.hidden = true; return; }
       if (r && r.send) text = r.send;
     }
     const bad = resolveCalls(text).unknown;

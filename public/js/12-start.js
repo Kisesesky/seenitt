@@ -5,6 +5,7 @@ function closeTop() {
   if (!$('invite-modal').hidden) { closeInvite(); return true; }
   if (!$('pins-pop').hidden) { $('pins-pop').hidden = true; return true; }
   if (!$('plus-menu').hidden) { $('plus-menu').hidden = true; return true; }
+  if (codeOn) { closeCode(); return true; }
   const b = document.body.classList;
   if (b.contains('rooms-open')) { setRooms(false); return true; }
   if (b.contains('friends-open')) { b.remove('friends-open'); return true; }
@@ -70,6 +71,7 @@ if (location.hash === '#docs' || (!location.hash.replace('#', '') && ui.view ===
   document.body.classList.add('home');
   $('home').hidden = false;
 }
+loadHashDocs().then(() => { logKey = ""; });
 checkAgents().then(refresh);
 setInterval(refresh, 1500);
 setInterval(checkAgents, 60000);
@@ -79,7 +81,7 @@ function syncCallsNav() {
   const n = room && !homeOn && !docsOn ? unreadCalls().length : 0;
   $('calls-row-n').textContent = n || '';
   $('rail-calls-n').hidden = !n; $('rail-calls-n').textContent = n;
-  const on = !homeOn && !docsOn && typeof view !== 'undefined' && view === 'mentions';
+  const on = !homeOn && !docsOn && !codeOn && typeof view !== 'undefined' && view === 'mentions';
   $('calls-row').classList.toggle('active', on);
   $('rail-calls').classList.toggle('on', on);
   const inRoom = !homeOn && !docsOn;
@@ -87,6 +89,7 @@ function syncCallsNav() {
 }
 function goCalls() {
   setRooms(false);
+  closeCode();
   const id = ROOM || (roomsList[0] && roomsList[0].id);
   if (!id) return;
   if (homeOn || docsOn || id !== ROOM) switchRoom(id);

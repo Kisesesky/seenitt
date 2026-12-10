@@ -7,6 +7,7 @@ let docsFolder = ''; // '' = 모든 폴더
 let docsRoomsAt = 0;
 let openDocNo = null;
 function openDocs() {
+  if (codeOn) { closeCode(); if (docsOn) { refresh(); return; } }
   if (docsOn && !$('doc-page').hidden) { showDocPage(false); return; }
   if (homeOn) { homeOn = false; document.body.classList.remove('home'); $('home').hidden = true; }
   docsOn = true;
@@ -41,7 +42,7 @@ function docMemberLook(id) {
 let docsView = ui.docsView || 'table';
 let docEditing = false;
 let openDocAt = '';
-const stPill = st => `<span class="st" data-st="${st}">${st}</span>`;
+const stPill = st => `<span class="st" data-st="${esc(st)}">${esc(st)}</span>`;
 const stageText = x => (x.status === '검토 중' && x.stage ? (x.stage === 5 ? '내 확인' : `${x.stageName} 검토`) : x.status === '완료' ? '결재 끝' : '');
 function renderDocs() {
   const d = docsData;
@@ -55,6 +56,9 @@ function renderDocs() {
     const typing = $('dc-text') && $('dc-text').value.trim();
     if (cur && cur.updatedAt !== openDocAt && !typing) { openDocAt = cur.updatedAt; drawDoc(cur); }
   }
+  // 폴더 이름을 쓰는 중이면 다시 그리기를 미룬다 (1분마다 다시 그려 입력이 날아가지 않게)
+  const a = document.activeElement;
+  if ((a && a.tagName === 'INPUT' && a.closest('#docs-folders')) || ($('df-add-name') && $('df-add-name').value)) return;
   const key = JSON.stringify([d.docs.map(x => [x.no, x.status, x.stage, x.updatedAt, x.title, x.comments.length, x.kind]), d.kinds, docsFilter, docsFolder, docsView, Math.floor(Date.now() / 60000)]);
   if (key === docsKey) return;
   docsKey = key;
@@ -103,19 +107,35 @@ $('docs-list').addEventListener('click', e => {
 
 // 문서용 마크다운: 제목(#·##·###), 목록(-·1.·체크), 인용(>), 구분선(---), 굵게(**), 형광펜(==), 밑줄(__), 코드, @부르기.
 // 먼저 이스케이프해서 안전하게.
+// 코드 구간(`…`)은 먼저 빼 두었다가 마지막에 넣는다 — `__init__`·`a == b` 안에 서식이 먹지 않게
 function docInline(t) {
-  return codeLinks(t.replace(/`([^`]+)`/g, '<code>$1</code>')
+  const codes = [];
+  const body = t.replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/==([^=]+)==/g, '<mark>$1</mark>')
     .replace(/__([^_]+)__/g, '<u>$1</u>')
-    .replace(/(^|[\s(])@([가-힣A-Za-z0-9_]+)/g, '$1<span class="mention">@$2</span>'));
+    .replace(/(^|[\s(])@([가-힣A-Za-z0-9_]+)/g, '$1<span class="mention">@$2</span>');
+  return codeLinks(body.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`));
 }
+// 표: | a | b | 다음 줄이 |---|---| 이면 표로
+const tableCells = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
 function mdHtml(src) {
   const lines = esc(src || '').split('\n');
   let out = '', list = '', code = false, quote = [];
   const endList = () => { if (list) { out += `</${list}>`; list = ''; } };
   const endQuote = () => { if (quote.length) { out += `<blockquote>${quote.map(docInline).join('<br>')}</blockquote>`; quote = []; } };
-  for (const l of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!code && /^\s*\|/.test(l) && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] || '')) {
+      endList(); endQuote();
+      const head = tableCells(l);
+      let rows = '';
+      i += 2;
+      while (i < lines.length && /^\s*\|/.test(lines[i])) { rows += `<tr>${tableCells(lines[i]).map(c => `<td>${docInline(c)}</td>`).join('')}</tr>`; i++; }
+      i--;
+      out += `<div class="md-table"><table><thead><tr>${head.map(c => `<th>${docInline(c)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      continue;
+    }
     if (/^```/.test(l)) { endList(); endQuote(); out += code ? '</pre>' : '<pre>'; code = !code; continue; }
     if (code) { out += l + '\n'; continue; }
     const q = l.match(/^&gt;\s?(.*)/);
@@ -227,7 +247,14 @@ function drawDoc(x) {
         <div class="row"><button type="button" class="primary" data-dact="comment">댓글 남기기</button></div></div>
       <div class="psec">기록</div>
       <ul class="phist">${x.history.slice().reverse().map(h => `<li>${whoIcon(h.who, h.whoName)}<span><b>${esc(h.whoName)}</b>${crownIf(h.who)} ${esc(h.action)}${h.note ? `<span class="hn">${esc(h.note)}</span>` : ''}</span><small>${esc(ago(h.at))}</small></li>`).join('')}</ul>`);
+  if ($('dc-text')) attachHL($('dc-text'), docNameCheck);
 }
+// 문서 댓글칸 @ 확인: 문서함 멤버 이름·원래 이름
+const docNameCheck = t => {
+  if (!docsData || !docsData.members) return null;
+  if (['나', '모두', '대표'].some(n => nameHit(t, n))) return true;
+  return docsData.members.some(x => [x.name, ...(x.aliases || [])].some(n => nameHit(t, n)));
+};
 async function docAct(no, act, body) {
   const res = await postJson(`/api/docs/${no}/${act}`, body);
   if (res.error) { toast(res.error, true); return null; }
@@ -241,7 +268,7 @@ function newDoc() {
     <input class="ptitle" id="df-title" placeholder="제목 없음">
     <dl class="props">
       <dt>담당</dt><dd><select id="df-assignee">${memberOptions(null)}</select></dd>
-      <dt>폴더</dt><dd><select id="df-kind">${docsData.kinds.map(k => `<option>${k}</option>`).join('')}</select></dd>
+      <dt>폴더</dt><dd><select id="df-kind">${docsData.kinds.map(k => `<option ${k === (docsFolder || '일반') ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></dd>
       <dt>결재</dt><dd>${routePicker(null)}</dd>
     </dl><hr>
     <textarea class="pedit" id="df-body" placeholder="내용이나 지시를 써요. 담당 AI를 고르면 이걸 지시로 보고 문서를 써서 결재로 올려요."></textarea>`;
@@ -255,24 +282,24 @@ function dcMentionUpdate() {
   if (!ta || !pop || !docsData) return;
   const before = ta.value.slice(0, ta.selectionStart);
   // 대화창과 같은 자동완성: 맨 앞 ! (답할 곳) · 맨 앞 / (할일·마감·승인) · # (글·문서 번호) · @ (멤버)
-  const bm = before.match(/^!([^\s!]*(?: D?\d*)?)$/);
-  const cm = before.match(/^\/([^\s/]*)$/);
+  const bm = before.match(/(^|\s)!([^\s!]*(?: D?\d*)?)$/);
+  const cm = before.match(/^(\s*(?:@[^\s@]+\s+)*)\/([^\s/]*)$/);
   const hm = before.match(/(^|\s)#([^\s#]*)$/);
   const m = before.match(/(^|\s)@([가-힣A-Za-z0-9_]*)$/);
   if (bm || cm || hm) {
     if (bm || hm) loadHashDocs().then(got => { if (got) dcMentionUpdate(); });
-    dcPop.items = bm ? bangCandidates(bm[1]).filter(c => ['!대화창', '!문서'].includes(c.name) || /^![^문회댓대]/.test(c.name))
-      : cm ? COMMANDS.filter(c => DOC_CMDS.includes(c.name) && (!cm[1] || c.name.startsWith(cm[1]))).map(c => ({ ...c, kind: 'cmd', mark: '/', name: '/' + c.name }))
+    dcPop.items = bm ? bangCandidates(bm[2]).filter(c => ['!대화창', '!문서'].includes(c.name) || /^![^문회댓대]/.test(c.name))
+      : cm ? COMMANDS.filter(c => DOC_CMDS.includes(c.name) && (!cm[2] || c.name.startsWith(cm[2]))).map(c => ({ ...c, kind: 'cmd', mark: '/', name: '/' + c.name }))
       : hashCandidates(hm[2]);
-    dcPop.start = bm || cm ? 0 : before.length - hm[2].length - 1;
+    dcPop.start = bm ? before.length - bm[2].length - 1 : cm ? cm[1].length : before.length - hm[2].length - 1;
   } else if (m) {
     const q = m[2].toLowerCase();
-    dcPop.items = docsData.members.filter(x => x.name.toLowerCase().includes(q)).sort((a, b) => b.rank - a.rank).slice(0, 8);
+    dcPop.items = docsData.members.filter(x => [x.name, ...(x.aliases || [])].some(n => n.toLowerCase().includes(q))).sort((a, b) => b.rank - a.rank).slice(0, 8);
     dcPop.start = before.length - m[2].length - 1;
   } else { pop.hidden = true; dcPop.start = -1; return; }
   if (!dcPop.items.length) { pop.hidden = true; return; }
   dcPop.index = Math.min(dcPop.index, dcPop.items.length - 1);
-  pop.innerHTML = dcPop.items.map((x, i) => `<div class="opt ${i === dcPop.index ? 'sel' : ''}" data-i="${i}">${x.kind ? `<span class="all-mark">${esc(x.mark)}</span>` : roleIcon(x)}<div><div>${esc(x.name)}</div><small>${x.kind ? esc(x.sub) : `${RANK_NAMES[x.rank]}${x.native ? ' · 내 맥' : ''}`}</small></div></div>`).join('');
+  pop.innerHTML = dcPop.items.map((x, i) => `<div class="opt ${i === dcPop.index ? 'sel' : ''}" data-i="${i}">${x.kind ? `<span class="all-mark k-${x.kind}">${esc(x.mark)}</span>` : roleIcon(x)}<div><div>${esc(x.name)}</div><small>${x.kind ? esc(x.sub) : `${RANK_NAMES[x.rank]}${x.native ? ' · 내 맥' : ''}`}</small></div></div>`).join('');
   pop.hidden = false;
 }
 function dcMentionPick(i) {
@@ -336,7 +363,7 @@ $('doc-page').addEventListener('click', async e => {
   else if (act === 'submit') { doc = await docAct(no, 'submit', {}); if (doc) toast(`${doc.stageName} 검토로 올렸어요`); }
   else if (act === 'comment') {
     if (!note()) return;
-    if (note().startsWith('/')) { const done = await docCommand(no, note()); if (done) $('dc-text').value = ''; return; }
+    if (slashScan(note())) { const done = await docCommand(no, note()); if (done) $('dc-text').value = ''; return; }
     doc = await docAct(no, 'comment', { text: note() });
   }
   else if (act === 'delete-approve') {
@@ -355,14 +382,19 @@ $('modal-box').addEventListener('change', async e => {
   const tm = e.target.closest('[data-team-id]');
   if (tm) {
     const res = await postJson('/api/roles', { id: tm.dataset.teamId, team: tm.value.trim() });
-    if (res.error) return toast(res.error, true);
+    if (res.error) { tm.value = tm.defaultValue; afterOrg(); return toast(res.error, true); }
     toast(tm.value.trim() ? `${tm.value.trim()}으로 정했어요` : '팀을 비웠어요');
     return afterOrg();
   }
   const sel = e.target.closest('[data-role-id]');
   if (!sel) return;
   const res = await postJson('/api/roles', { id: sel.dataset.roleId, rank: Number(sel.value) });
-  if (res.error) return toast(res.error, true);
+  if (res.error) { // 저장 못 했으면 고르기 전 값으로 되돌린다
+    const was = [...sel.options].find(o => o.defaultSelected);
+    if (was) sel.value = was.value;
+    afterOrg();
+    return toast(res.error, true);
+  }
   toast('직급을 바꿨어요');
   afterOrg();
 });
@@ -631,10 +663,10 @@ function withdrawnModal() {
 
 // 기각·수정 요청: 창에서 사유를 받는다 (댓글 칸과 섞이지 않게). 적은 내용은 문서 댓글로 남는다
 function reasonModal({ title, lead, placeholder, okLabel, okClass, act, done }) {
-  openModal(`<h4>${title}</h4>
-    <p class="muted" style="font-size:13px">${lead}</p>
-    <textarea id="reason-text" class="reason-text" rows="4" maxlength="1000" placeholder="${placeholder}"></textarea>
-    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">취소</button><button type="button" class="${okClass}" id="reason-ok" disabled>${okLabel}</button></div>`);
+  openModal(`<h4>${esc(title)}</h4>
+    <p class="muted" style="font-size:13px">${esc(lead)}</p>
+    <textarea id="reason-text" class="reason-text" rows="4" maxlength="1000" placeholder="${esc(placeholder)}"></textarea>
+    <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">취소</button><button type="button" class="${esc(okClass)}" id="reason-ok" disabled>${esc(okLabel)}</button></div>`);
   const box = $('reason-text'), ok = $('reason-ok');
   box.focus();
   box.addEventListener('input', () => { ok.disabled = !box.value.trim(); });
@@ -675,11 +707,12 @@ $('docs-folders').addEventListener('click', e => {
     const inp = row.querySelector('input');
     inp.focus(); inp.select();
     inp.addEventListener('keydown', async ev => {
-      if (ev.key === 'Escape') { docsKey = ''; return renderDocs(); }
+      if (ev.key === 'Escape') return inp.blur();
       if (ev.key !== 'Enter' || ev.isComposing) return;
       const to = inp.value.trim();
-      if (!to || to === from) { docsKey = ''; return renderDocs(); }
+      if (!to || to === from) return inp.blur();
       if (await folderOp({ op: 'rename', name: from, to }, `${from} → ${to}`) && docsFolder === from) docsFolder = to;
+      inp.blur();
     });
     inp.addEventListener('blur', () => { docsKey = ''; setTimeout(renderDocs, 150); });
     return;
@@ -700,8 +733,12 @@ $('docs-folders').addEventListener('submit', e => {
 // 문서 댓글의 / 명령: /할일 · /마감 · /승인 (그 문서의 방에서)
 const DOC_CMDS = ['할일', '마감', '승인'];
 async function docCommand(no, text) {
-  const m = text.match(/^\/([가-힣A-Za-z]+)(?:[ \t]+([\s\S]*))?$/);
-  const name = m && m[1], rest = ((m && m[2]) || '').trim();
+  // 맨 앞 @이름들 뒤의 명령도 받는다 ("@GPT /마감 20 의견 주세요" → "/마감 20 @GPT 의견 주세요")
+  const m = text.match(/^((?:@[^\s@]+\s+)*)\/([가-힣A-Za-z]+)(?:[ \t]+([\s\S]*))?$/);
+  const name = m && m[2];
+  const lead = m ? m[1].trim() : '';
+  const rest0 = ((m && m[3]) || '').trim();
+  const rest = !lead ? rest0 : name === '마감' ? rest0.replace(/^(\d{1,4}\s*분?)\s+/, (x, n) => `${n} ${lead} `) : `${lead} ${rest0}`;
   if (!m || !DOC_CMDS.includes(name)) { toast('문서 댓글에서는 /할일 · /마감 · /승인만 쓸 수 있어요', true); return false; }
   const cur = (docsData.docs || []).find(x => x.no === no) || {};
   const roomId = cur.room || ROOM || (roomsList[0] && roomsList[0].id);
