@@ -226,9 +226,19 @@ async function onMessageAction(e) {
   }
   if (act === 'approve' || act === 'reject') {
     const ok = act === 'approve';
-    if (!confirm(ok ? '이 요청을 승인할까요?' : '이 요청을 거절할까요?')) return;
-    render(await postJson(`/api/rooms/${ROOM}/approvals`, { id: m.id, decision: act }));
-    return toast(ok ? '승인했어요. AI들에게 알려 줬어요' : '거절했어요. AI들에게 알려 줬어요');
+    const preview = (m.text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    openModal(`<h4>${ok ? '요청을 승인할까요?' : '요청을 거절할까요?'}</h4>
+      <p class="muted">${esc(nameOf(m.author))}: ${esc(preview)}</p>
+      <div class="modal-actions">
+        <button type="button" class="ghost" data-modal="cancel">취소</button>
+        <button type="button" class="${ok ? 'primary' : 'danger'}" id="approval-ok">${ok ? '승인' : '거절'}</button>
+      </div>`);
+    $('approval-ok').addEventListener('click', async () => {
+      closeModal();
+      render(await postJson(`/api/rooms/${ROOM}/approvals`, { id: m.id, decision: act }));
+      toast(ok ? '승인했어요. AI들에게 알려 줬어요' : '거절했어요. AI들에게 알려 줬어요');
+    });
+    return;
   }
   if (act === 'pins') {
     const off = (room.pins || []).includes(m.id);

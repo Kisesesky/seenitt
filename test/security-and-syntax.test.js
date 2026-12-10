@@ -29,11 +29,12 @@ test('HTML 인라인 <script> 0건 및 모든 스크립트 경로 존재 확인'
   }
 });
 
-test('프론트엔드 회귀 가드: homeKey 잔존 및 인라인 이벤트 핸들러 0건', () => {
+test('프론트엔드 회귀 가드: homeKey 잔존, 인라인 이벤트 핸들러, 브라우저 confirm() 0건', () => {
   for (const f of fs.readdirSync(path.join(ROOT, 'public/js')).filter(x => x.endsWith('.js'))) {
     const txt = fs.readFileSync(path.join(ROOT, 'public/js', f), 'utf8');
     assert.ok(!/\bhomeKey\b/.test(txt), `${f}에 제거된 homeKey 참조가 남아 있어요`);
     assert.ok(!/\son(click|error|load|change|input|submit)\s*=/i.test(txt), `${f}에 인라인 이벤트 핸들러가 있어요`);
+    assert.ok(!/\bconfirm\s*\(/.test(txt), `${f}에 브라우저 기본 confirm()이 남아 있어요`);
   }
 });
 

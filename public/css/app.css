@@ -1168,7 +1168,7 @@ select, #form, #thread-form, .note-form input, .note-form select, #modal-box inp
 .decide.del { background: var(--error-soft); }
 
 /* ── 색 테마 (설정 › 화면). VS Code 기본 테마 색을 참고했어요. 고르지 않으면 시스템 설정을 따라 SeenIt 라이트/다크 ── */
-:root[data-theme] { --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg)); --me: color-mix(in srgb, var(--accent) 14%, var(--bg)); --me-text: var(--text); --error-soft: color-mix(in srgb, var(--error) 14%, var(--bg)); --eye: var(--text); }
+:root[data-theme] { --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg)); --me: color-mix(in srgb, var(--accent) 14%, var(--bg)); --me-text: var(--text); --error-soft: color-mix(in srgb, var(--error) 14%, var(--bg)); --error-line: color-mix(in srgb, var(--error) 38%, var(--bg)); --warn-soft: color-mix(in srgb, var(--warn) 16%, var(--bg)); --warn-line: color-mix(in srgb, var(--warn) 42%, var(--bg)); --ok-soft: color-mix(in srgb, var(--ok) 15%, var(--bg)); --ok-line: color-mix(in srgb, var(--ok) 40%, var(--bg)); --eye: var(--text); }
 :root[data-theme="seenit-light"] { --bg: #ffffff; --panel: #f5f5f3; --soft: #f1f1ee; --line: #e7e7e3; --text: #1f2023; --muted: #64666b; --accent: #D9622B; --accent-text: #B44E1E; --on-accent: #fff; --error: #C0392B; --ok: #3fa772; }
 :root[data-theme="seenit-dark"] { --bg: #17181a; --panel: #1e1f22; --soft: #24262a; --line: #2d2f33; --text: #e9eaec; --muted: #9ea1a7; --accent: #F08A5D; --accent-text: #F4A07A; --on-accent: #1a1206; --error: #E5675A; --ok: #4cbf86; }
 :root[data-theme="light-modern"] { --bg: #FFFFFF; --panel: #F8F8F8; --soft: #F0F0F0; --line: #E5E5E5; --text: #3B3B3B; --muted: #767676; --accent: #005FB8; --accent-text: #005FB8; --on-accent: #fff; --error: #C72E0F; --ok: #2E7D32; }
