@@ -73,18 +73,40 @@ if (location.hash === '#docs' || (!location.hash.replace('#', '') && ui.view ===
 }
 loadHashDocs().then(() => { logKey = ""; });
 let refreshTimer = null;
+let sseOk = false;
+let sseTimer = null;
 function scheduleRefresh() {
   if (refreshTimer) clearTimeout(refreshTimer);
+  const ms = document.hidden ? 15000 : sseOk ? 15000 : 1500;
   refreshTimer = setTimeout(async () => {
     await refresh();
     scheduleRefresh();
-  }, document.hidden ? 10000 : 1500);
+  }, ms);
+}
+function connectEvents() {
+  if (typeof EventSource === 'undefined') return;
+  try {
+    const es = new EventSource('/api/events');
+    es.addEventListener('open', () => { sseOk = true; scheduleRefresh(); });
+    es.addEventListener('tick', () => {
+      if (document.hidden) return;
+      if (sseTimer) return;
+      sseTimer = setTimeout(async () => {
+        sseTimer = null;
+        await refresh();
+        scheduleRefresh();
+      }, 60);
+    });
+    es.addEventListener('error', () => {
+      if (sseOk) { sseOk = false; scheduleRefresh(); }
+    });
+  } catch (_) {}
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
   scheduleRefresh();
 });
-checkAgents().then(() => refresh().then(scheduleRefresh));
+checkAgents().then(() => refresh().then(() => { connectEvents(); scheduleRefresh(); }));
 setInterval(checkAgents, 60000);
 
 // ── 2단계 뼈대: 왼쪽 '나를 부른 글', 헤더 ⋯ 메뉴, 띠 하나로, 보기 탭 위치 ──

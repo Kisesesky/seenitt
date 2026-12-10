@@ -73,13 +73,24 @@ function newTask(roomId, agentId, extra, opts) {
   const done = list.filter(x => x.state !== 'waiting' && x.state !== 'running');
   if (done.length > TASK_KEEP) list.splice(list.indexOf(done[0]), 1);
   runtimeRev++;
+  events.emit(eventSig());
   return t;
 }
 
 let runtimeRev = 1;
+const createEventBus = require('./lib/events');
+const events = createEventBus();
+const eventSig = () => `${store.rev()}.${docs.rev()}.${runtimeRev}`;
+let lastEventSig = '';
+const eventWatch = setInterval(() => {
+  if (!events.count()) return;
+  const sig = eventSig();
+  if (sig !== lastEventSig) { lastEventSig = sig; events.emit(sig); }
+}, 250);
+if (eventWatch.unref) eventWatch.unref();
 function setStatus(roomId, agentId, value) {
   status[roomId] = status[roomId] || {};
-  if (status[roomId][agentId] !== value) runtimeRev++;
+  if (status[roomId][agentId] !== value) { runtimeRev++; events.emit(eventSig()); }
   status[roomId][agentId] = value;
 }
 
@@ -1137,6 +1148,11 @@ const server = http.createServer(async (req, res) => {
     // ── 문서함 API → lib/docs-api.js ──
     if (await docsApi(req, res, url)) return;
 
+    // GET /api/events — SSE 실시간 변경 알림 (연결 시 폴링 간격을 15초로 낮춤)
+    if (req.method === 'GET' && url.pathname === '/api/events') {
+      lastEventSig = eventSig();
+      return events.handle(req, res, lastEventSig);
+    }
     // GET /api/home — 홈 대시보드 (받은 일/운영 rev 분리 · ?since=inboxRev|opsRev 로 증분 확인)
     if (req.method === 'GET' && url.pathname === '/api/home') {
       return sendJson(res, 200, await homeResponse(url.searchParams.get('since') || ''));
