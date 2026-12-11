@@ -177,11 +177,28 @@ function renderPhone() {
     ? `휴대폰에 ntfy 앱을 깔고 + 버튼 → 아래 주제를 구독하세요.<div class="mono">${esc(n.topic)}</div>`
     : 'AI가 답하거나 토론이 끝났을 때 휴대폰으로 알림을 받을 수 있어요.';
 }
-// 설정 창
-function openSettings() { saveDialogFocus(); $('settings-modal').hidden = false; focusDialogStart($('settings-box')); }
+// 설정 창 (room: 이 방 전용 단독 모드, 그 외: 앱 공용 설정 모드)
+function openSettings(cat) {
+  document.body.classList.remove('rooms-open', 'friends-open', 'notes-open', 'thread-open');
+  if ($('scrim')) $('scrim').hidden = true;
+  const isRoom = cat === 'room';
+  const box = $('settings-box');
+  if (box) {
+    box.dataset.scope = isRoom ? 'room' : 'app';
+    box.setAttribute('aria-label', isRoom ? '방 설정' : '설정');
+  }
+  if (typeof setCat === 'function') setCat(isRoom ? 'room' : (typeof cat === 'string' && cat ? cat : 'account'));
+  saveDialogFocus();
+  $('settings-modal').hidden = false;
+  focusDialogStart($('settings-box'));
+}
 function closeSettings() { if ($('settings-modal').hidden) return; $('settings-modal').hidden = true; restoreDialogFocus(); }
-$('settings-btn').addEventListener('click', openSettings);
-$('mode-chip').addEventListener('click', () => { setCat('room'); openSettings(); });
+$('settings-btn').addEventListener('click', () => openSettings('room'));
+$('mode-chip').addEventListener('click', () => openSettings('room'));
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-open-settings]');
+  if (btn) openSettings(btn.dataset.openSettings || 'account');
+});
 $('settings-close').addEventListener('click', closeSettings);
 $('settings-modal').addEventListener('mousedown', e => { if (e.target.id === 'settings-modal') closeSettings(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });

@@ -26,6 +26,7 @@
     <div class="rail-bottom">
       <button type="button" class="rail-btn small" id="rail-notif" data-open-notif data-tip="알림 센터" aria-label="알림 센터"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="rdot" id="rail-notif-n" hidden></span></button>
       <button type="button" class="rail-btn small" id="rail-search" data-tip="빠른 이동 (⌘K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
+      <button type="button" class="rail-btn small" id="rail-settings" data-open-settings="account" data-tip="설정" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button type="button" class="rail-btn small" id="rail-help" data-tip="도움말" aria-label="도움말"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg></button>
     </div>
   </nav>
@@ -48,6 +49,7 @@
     <div class="side-foot">
       <button type="button" class="nav-row" id="notif-row" data-open-notif><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></i><span>알림 센터</span><b class="nav-n" id="notif-row-n"></b></button>
       <button type="button" class="nav-row" id="search-row"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></i><span>빠른 이동</span><kbd class="nav-kbd">⌘K</kbd></button>
+      <button type="button" class="nav-row" id="settings-row" data-open-settings="account"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></i><span>설정</span></button>
       <button type="button" class="nav-row" id="side-help"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg></i><span>도움말</span></button>
     </div>
   </aside>
@@ -62,6 +64,7 @@
         <span class="grow"></span>
         <button type="button" class="friends-toggle" id="home-notif-btn" data-open-notif title="알림 센터" aria-label="알림 센터"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="badge" id="home-notif-n" hidden></span></button>
         <button type="button" class="friends-toggle" id="home-search-btn" title="빠른 이동 (⌘K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
+        <button type="button" class="friends-toggle" id="home-settings-btn" data-open-settings="account" title="설정" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
       <div class="app-scroll">
         <div class="widgets" id="widgets"></div>
@@ -141,7 +144,7 @@
       <div class="head-menu" id="head-menu" role="menu" hidden>
         <button type="button" role="menuitem" data-hm="pins-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5z"/><path d="M12 12v8.5"/></svg><span>고정된 메시지</span><b id="hm-pins"></b></button>
         <button type="button" role="menuitem" data-hm="notes-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></svg><span>방 노트</span><b id="hm-work"></b></button>
-        <button type="button" role="menuitem" data-hm="settings-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>설정</span></button>
+        <button type="button" role="menuitem" data-hm="settings-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>방 설정</span></button>
       </div>
       <button type="button" class="friends-toggle head-hide" id="pins-btn" title="고정된 메시지" aria-label="고정된 메시지">
         <span class="badge" id="pins-count"></span>
@@ -151,7 +154,7 @@
         <span class="badge" id="work-badge" hidden></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></svg>
       </button>
-      <button type="button" class="friends-toggle head-hide" id="settings-btn" title="설정" aria-label="설정">
+      <button type="button" class="friends-toggle head-hide" id="settings-btn" title="방 설정" aria-label="방 설정">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
       <button type="button" class="friends-toggle" id="friends-toggle" title="친구 목록 접기/펼치기" aria-label="친구 목록 접기/펼치기">
@@ -314,10 +317,13 @@
   </div>
 
   <div id="settings-modal" hidden>
-    <div class="invite-box settings-box" id="settings-box" role="dialog" aria-modal="true" aria-label="설정">
+    <div class="invite-box settings-box" id="settings-box" data-scope="app" role="dialog" aria-modal="true" aria-label="설정">
       <nav class="set-nav" aria-label="설정 메뉴">
         <div class="set-nav-title">설정</div>
-        <button type="button" data-cat="account" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 4-5.8 7.5-5.8s6.5 2 7.5 5.8"/></svg><span>계정</span></button><button type="button" data-cat="room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg><span>대화방</span></button><button type="button" data-cat="view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 18L10 6l5 12M7 14h6"/><path d="M16 18l2.5-6 2.5 6M17 16.2h3"/></svg><span>화면</span></button><button type="button" data-cat="phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2" stroke-linecap="round"/></svg><span>휴대폰·알림</span></button><button type="button" data-cat="usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 19h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/></svg><span>AI 사용량</span></button><button type="button" data-cat="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg><span>도움말</span></button>
+        <button type="button" data-cat="account" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 4-5.8 7.5-5.8s6.5 2 7.5 5.8"/></svg><span>계정</span></button><button type="button" data-cat="view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 18L10 6l5 12M7 14h6"/><path d="M16 18l2.5-6 2.5 6M17 16.2h3"/></svg><span>화면</span></button><button type="button" data-cat="phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2" stroke-linecap="round"/></svg><span>휴대폰·알림</span></button><button type="button" data-cat="usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 19h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/></svg><span>AI 사용량</span></button><button type="button" data-cat="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg><span>도움말</span></button>
+        <div class="set-nav-sep" aria-hidden="true"></div>
+        <div class="set-nav-title set-nav-sub">현재 대화방</div>
+        <button type="button" data-cat="room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg><span>방 설정</span></button>
       </nav>
       <div class="set-pane">
         <button type="button" class="icon-close set-close" id="settings-close" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -331,7 +337,7 @@
       </section>
       </div>
       <div class="set-cat" data-cat="room" hidden>
-        <div class="set-pane-head"><div><h4>대화방</h4><p class="muted">이 방의 이름·대화 방식·내보내기</p></div></div>
+        <div class="set-pane-head"><div><h4>방 설정</h4><p class="muted">이 방의 이름·대화 방식·대화 저장</p></div></div>
       <section class="set-sec">
         <div class="set-title">방 이름</div>
         <form class="row" id="rename-form"><input id="rename-room" class="grow-field" maxlength="30">
@@ -353,11 +359,9 @@
           <button type="submit" class="danger-btn small">모두 지우기</button></form>
       </section>
       <section class="set-sec">
-        <div class="set-title">대화 내보내기 · 전체 백업</div>
-        <div class="row"><button type="button" class="ghost small" id="export-btn">이 방 대화 저장 (.md)</button>
-          <button type="button" class="ghost small" id="backup-json-btn">전체 백업 (.json)</button>
-          <button type="button" class="ghost small" id="backup-md-btn">전체 내보내기 (.md)</button></div>
-        <div class="muted set-hint">전체 백업은 모든 채팅방·문서함·조직 설정을 한 파일로 내려받아요 (맥 전용).</div>
+        <div class="set-title">이 방 대화 저장</div>
+        <div class="row"><button type="button" class="ghost small" id="export-btn">이 방 대화 저장 (.md)</button></div>
+        <div class="muted set-hint">이 방의 대화 기록만 마크다운 파일로 내려받아요. 앱 전체 백업은 공용 설정 › 휴대폰·알림에 있어요.</div>
       </section>
       </div>
       <div class="set-cat" data-cat="view" hidden>
@@ -379,7 +383,7 @@
       </section>
       </div>
       <div class="set-cat" data-cat="phone" hidden>
-        <div class="set-pane-head"><div><h4>휴대폰·알림</h4><p class="muted">휴대폰 접속과 폰 알림</p></div></div>
+        <div class="set-pane-head"><div><h4>휴대폰·알림</h4><p class="muted">휴대폰 접속 · 알림 · 전체 백업</p></div></div>
       <section class="set-sec" id="phone-panel">
         <div class="set-title">휴대폰</div>
         <div class="row" id="phone-row"></div>
@@ -387,6 +391,12 @@
         <div class="row" id="web-notify"></div>
         <div class="row" id="notify-row"></div>
         <div class="muted" id="notify-detail"></div>
+      </section>
+      <section class="set-sec">
+        <div class="set-title">전체 데이터 백업</div>
+        <div class="row"><button type="button" class="ghost small" id="backup-json-btn">전체 백업 (.json)</button>
+          <button type="button" class="ghost small" id="backup-md-btn">전체 내보내기 (.md)</button></div>
+        <div class="muted set-hint">모든 채팅방·문서함·조직 설정을 한 파일로 내려받아요 (맥 전용).</div>
       </section>
       <section class="set-sec">
         <div class="set-title">서버 · 접속 상태</div>

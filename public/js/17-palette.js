@@ -35,7 +35,8 @@ function buildPaletteItems(q) {
   push('이동', '문서함', '탭', () => openDocs(), 'docs');
   push('이동', '코드', '탭', () => openCode(), 'code github');
   push('이동', '조직', '탭', () => openOrg(true), 'org team rank');
-  push('이동', '설정', '창 열기', () => openSettings('room'), 'settings theme');
+  push('이동', '설정 (공용)', '계정 · 화면 · 알림', () => openSettings('account'), 'settings theme account');
+  push('이동', '방 설정', '현재 대화방', () => openSettings('room'), 'room settings mode');
 
   // 2) 채팅방
   (roomsList || []).forEach(r => {

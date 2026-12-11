@@ -527,8 +527,17 @@ body.menu-open #sheet-scrim { display: block; position: fixed; inset: 0; backgro
   width: min(880px, 100%); max-width: none; height: min(640px, calc(100dvh - 40px)); padding: 0; gap: 0;
   display: grid; grid-template-columns: 210px 1fr; overflow: hidden;
 }
+#settings-box[data-scope="app"] .set-nav-sep,
+#settings-box[data-scope="app"] .set-nav-sub,
+#settings-box[data-scope="app"] .set-nav [data-cat="room"] { display: none; }
+#settings-box.settings-box[data-scope="room"] {
+  grid-template-columns: 1fr; width: min(540px, 100%); height: auto; max-height: min(680px, calc(100dvh - 40px));
+}
+#settings-box[data-scope="room"] .set-nav { display: none; }
 .set-nav { background: var(--panel); padding: 20px var(--sp-3); display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
-.set-nav-title { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); padding: 0 10px 10px; }
+.set-nav-title { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); padding: 0 10px 8px; }
+.set-nav-sub { padding-top: 4px; }
+.set-nav-sep { height: 1px; background: var(--line); margin: 10px 8px 8px; flex: none; }
 .set-nav button {
   display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--muted); text-align: left;
   padding: 9px 10px; border-radius: var(--r-md); font-size: var(--fs-sm); font-weight: 600;
@@ -1170,8 +1179,10 @@ body.view-threads .typing, body.view-mentions .typing { display: none; }
   #modal-box, .invite-box { max-height: calc(100dvh - 20px - env(safe-area-inset-top)); overflow-y: auto; width: 100%; }
   .mode-cards { grid-template-columns: 1fr; }
   #settings-box.settings-box { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: calc(100dvh - 20px); }
-  .set-nav { flex-direction: row; padding: 10px; overflow-x: auto; gap: var(--sp-1); }
+  #settings-box.settings-box[data-scope="room"] { grid-template-rows: 1fr; width: 100%; max-height: none; }
+  .set-nav { flex-direction: row; align-items: center; padding: 10px; overflow-x: auto; gap: var(--sp-1); }
   .set-nav-title { display: none; }
+  .set-nav-sep { width: 1px; height: 18px; margin: 0 4px; }
   .set-nav button { flex: none; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
   .set-nav button svg { display: none; }
   .set-pane { padding: 18px var(--sp-4) var(--sp-5); }

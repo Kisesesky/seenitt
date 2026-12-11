@@ -264,7 +264,7 @@
       if (typeof toast === 'function') toast('전체 Markdown 내보내기를 내려받아요');
       return;
     }
-    if (e.target.closest('#settings-btn, [data-hm="settings-btn"], .set-nav [data-cat="phone"]')) {
+    if (e.target.closest('#settings-btn, [data-hm="settings-btn"], [data-open-settings], .set-nav [data-cat="phone"]')) {
       setTimeout(loadOpsHealth, 50);
     }
   });
