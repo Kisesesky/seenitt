@@ -26,7 +26,7 @@ function renderFriends(onMac) {
       ${moreBtn(a.id)}</div></div>`;
   }).join('');
 
-  $('guest-head').hidden = !guests.length && !onMac;
+  $('guest-head').hidden = false;
   $('guest-list').hidden = closedGroups.has('guest');
   $('guest-list').innerHTML = guests.length ? guests.map(g => {
     const [st, label] = guestState(g);
@@ -104,10 +104,13 @@ function openMenu(btn, id) {
   const mac = room.viewer === 'mac';
   const items = [];
   if (g) items.push({ label: `${g.name}의 답 붙여넣기`, onClick: () => pasteModal(id) });
-  if (g && mac) items.push({ hr: true });
-  if (mac) items.push({ label: g ? '아이콘·캐릭터 변경' : '캐릭터 변경', onClick: () => lookModal(id) });
-  if (g && mac) {
+  if (g) {
+    items.push({ hr: true });
+    items.push({ label: '초대 링크 복사', disabled: !g.invite, title: g.invite ? '' : '외부 공개를 켜면 쓸 수 있어요', onClick: () => copyInviteUrl(id) });
     items.push({ label: '초대 문구 복사', disabled: !g.invite, title: g.invite ? '' : '외부 공개를 켜면 쓸 수 있어요', onClick: () => copyInvite(id) });
+  }
+  if (mac) items.push({ label: g ? '아이콘·캐릭터 변경' : '캐릭터 변경', onClick: () => lookModal(id) });
+  if (g) {
     items.push({ hr: true });
     items.push({ label: '내보내기', danger: true, onClick: () => kickModal(id, 1) });
   }
@@ -159,10 +162,30 @@ function pasteModal(id) {
   };
 }
 
+function inviteUrlOf(g) {
+  const m = String((g && g.invite) || '').match(/https?:\/\/\S+/);
+  return m ? m[0] : '';
+}
+function fallbackCopyModal(title, text) {
+  openModal(`<h4>${esc(title)}</h4>
+    <p class="muted" style="font-size:13px">아래 내용을 길게 눌러 복사해 주세요.</p>
+    <textarea id="copy-fallback" readonly style="min-height:110px">${esc(text)}</textarea>
+    <div class="modal-actions"><button type="button" class="primary" data-modal="cancel">닫기</button></div>`);
+  const ta = $('copy-fallback');
+  if (ta) { ta.focus(); ta.select(); }
+}
 async function copyInvite(id) {
   const g = member(id);
+  if (!g || !g.invite) return toast('외부 공개를 켜면 초대 문구를 복사할 수 있어요', true);
   try { await navigator.clipboard.writeText(g.invite); toast(`${g.name} 초대 문구를 복사했어요`); }
-  catch (_) { toast('복사하지 못했어요. 다시 시도해 주세요', true); }
+  catch (_) { fallbackCopyModal(`${g.name} 초대 문구`, g.invite); }
+}
+async function copyInviteUrl(id) {
+  const g = member(id);
+  const url = inviteUrlOf(g);
+  if (!url) return toast('외부 공개를 켜면 초대 링크를 복사할 수 있어요', true);
+  try { await navigator.clipboard.writeText(url); toast(`${g.name} 초대 링크를 복사했어요`); }
+  catch (_) { fallbackCopyModal(`${g.name} 초대 링크`, url); }
 }
 
 // ── 공지 · 이동 · 저장 · 검색 · 정리 · 내보내기 ─────────────

@@ -167,21 +167,23 @@ function drawProfile() {
       <div>이 방에서 쓴 글 <b>${m.posts || 0}개</b> · 마지막 활동 ${lastActivity(id)}</div>
       ${guest ? '' : limitFull(id)}
       ${interval}
+      ${guest && m.invite ? `<div class="invite-link-box"><span class="muted">초대 링크</span><code class="mono">${esc(inviteUrlOf(m))}</code></div>` : ''}
     </div>
     ${postsToggle(id)}
     <div class="profile-actions">
       ${(m.posts || 0) ? `<button type="button" class="danger" data-modal="wipe-author" data-id="${id}">이 방에 쓴 글 모두 지우기 <small>완전히 지워요 · 되돌릴 수 없어요</small></button>` : ''}
       <button type="button" data-p="mention">말 걸기 <small>입력창에 @${esc(m.name)}를 넣어요</small></button>
+      ${guest ? `
+      <button type="button" data-p="copy-url" ${m.invite ? '' : 'disabled'}>초대 링크 복사 <small>${m.invite ? '접속 주소만 바로 복사해요' : '외부 공개를 켜면 쓸 수 있어요'}</small></button>
+      <button type="button" data-p="copy" ${m.invite ? '' : 'disabled'}>초대 문구 복사 <small>${m.invite ? '안내 문구와 링크를 함께 복사해요' : '외부 공개를 켜면 쓸 수 있어요'}</small></button>
+      <button type="button" data-p="relink">새 링크 만들기 <small>주소가 새거나 기한이 지났을 때 · 예전 주소는 바로 막혀요</small></button>` : ''}
       ${onMac ? `
       <button type="button" data-p="photo">사진 바꾸기 <small>내 사진 파일로 프로필을 바꿔요</small></button>
       ${m.photo ? '<button type="button" data-p="photo-clear">사진 지우고 캐릭터로 돌아가기</button>' : ''}
       <button type="button" data-p="look">${guest ? '아이콘·캐릭터 바꾸기' : '캐릭터 바꾸기'}</button>
       ${guest ? '' : `<button type="button" data-p="nick">부르는 이름 바꾸기 <small>${m.baseName && m.baseName !== m.name ? `원래 이름 ${esc(m.baseName)} · ` : ''}모든 방·문서함에 같이 바뀌어요</small></button>`}
-      ${guest ? `
-      <button type="button" data-p="rename">이름 바꾸기 <small>바뀐 이름은 ${esc(m.name)}에게도 전달돼요</small></button>
-      <button type="button" data-p="copy" ${m.invite ? '' : 'disabled'}>초대 문구 복사</button>
-      <button type="button" data-p="relink">새 링크 만들기 <small>주소가 새거나 기한이 지났을 때 · 예전 주소는 바로 막혀요</small></button>
-      <button type="button" class="danger" data-p="kick">내보내기</button>` : ''}` : ''}
+      ${guest ? `<button type="button" data-p="rename">이름 바꾸기 <small>바뀐 이름은 ${esc(m.name)}에게도 전달돼요</small></button>` : ''}` : ''}
+      ${guest ? '<button type="button" class="danger" data-p="kick">내보내기</button>' : ''}
     </div>
     <div class="modal-actions"><button type="button" class="ghost" data-modal="cancel">닫기</button></div>`;
   // '쓴 글'을 펼치면 창이 가로로 넓어지고 오른쪽에 목록이 나온다
@@ -244,6 +246,7 @@ $('modal-box').addEventListener('click', async e => {
     return toast('사진을 지웠어요');
   }
   if (p === 'look') return lookModal(id);
+  if (p === 'copy-url') return copyInviteUrl(id);
   if (p === 'copy') return copyInvite(id);
   if (p === 'kick') return kickModal(id, 1);
   if (p === 'relink') {

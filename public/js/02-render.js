@@ -8,7 +8,7 @@ function render(data) {
   if (document.activeElement !== $('rename-room')) $('rename-room').value = room.name;
   $('phone-panel').hidden = !onMac;
   document.querySelector('.set-nav [data-cat="phone"]').hidden = !onMac;
-  $('invite-toggle').hidden = !onMac;
+  $('invite-toggle').hidden = false;
 
   const guests = activeGuests();
   const everyone = [...room.agents.map(a => a.id), ...guests.map(g => g.id)];
@@ -17,7 +17,8 @@ function render(data) {
 
   renderFriends(onMac);
   renderToolbar();
-  if (onMac) { renderPublic(); renderPhone(); }
+  renderPublic();
+  if (onMac) renderPhone();
 
   const thinking = room.agents.filter(a => a.status === 'thinking');
   const activeTasks = (room.tasks || []).filter(t => t.state === 'running' || t.state === 'waiting');

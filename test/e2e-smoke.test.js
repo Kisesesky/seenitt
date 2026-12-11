@@ -214,7 +214,8 @@ test('모바일·데스크톱 기능 패리티 및 실시간 협업·백업 DOM/
   assert.match(docsJs, /id="df-add-mob"/);
   assert.match(docsJs, /class="drow-mob-meta"/);
 
-  // 실시간 협업·모바일 손맛·전체 백업 UI 요소 확인
+  // 실시간 협업·모바일 손맛·전체 백업·모바일 친구 초대/링크 UI 요소 확인
+  assert.match(html, /id="invite-toggle">친구 초대<\/button>/);
   assert.match(html, /id="notif-modal"/);
   assert.match(html, /id="ptr-pill"/);
   assert.match(html, /id="backup-json-btn"/);
@@ -230,4 +231,5 @@ test('모바일·데스크톱 기능 패리티 및 실시간 협업·백업 DOM/
   assert.match(css, /\.drow-mob-meta/);
   assert.match(css, /\.typing-pill/);
   assert.match(css, /#notif-box/);
+  assert.match(css, /\.invite-link-box/);
 });

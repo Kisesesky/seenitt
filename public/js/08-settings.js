@@ -31,17 +31,21 @@ $('invite-toggle').addEventListener('click', () => {
 let publicKey = '';
 function renderPublic() {
   const pub = room.public;
-  const key = JSON.stringify(pub);
+  const onMac = room.viewer === 'mac';
+  const key = JSON.stringify([pub, onMac]);
   if (key === publicKey) return;
   publicKey = key;
   const label = { off: '꺼짐', starting: '켜는 중…', on: pub.fixed ? '켜짐 · 고정 주소' : '켜짐', error: '오류', approval: '허용 필요' }[pub.status];
+  const toggleBtn = !onMac || pub.mode === 'manual' ? ''
+    : pub.status === 'off' || pub.status === 'error'
+      ? '<button type="button" class="ghost small" data-public="1">켜기</button>'
+      : '<button type="button" class="ghost small" data-public="0">끄기</button>';
   $('public-row').innerHTML = `<span>외부 공개 · <b>${label}</b></span>`
-    + (pub.mode === 'manual' ? '' : pub.status === 'off' || pub.status === 'error'
-        ? '<button type="button" class="ghost small" data-public="1">켜기</button>'
-        : '<button type="button" class="ghost small" data-public="0">끄기</button>')
+    + toggleBtn
+    + (!onMac && pub.status !== 'on' ? '<div class="muted" style="width:100%">외부 공개 켜기·끄기는 맥에서 할 수 있어요. 맥에서 켜 두면 휴대폰에서도 바로 초대 링크를 복사할 수 있어요.</div>' : '')
     + (pub.error ? `<div class="err" style="width:100%">${esc(pub.error)}</div>` : '')
     + (pub.actionUrl ? `<a class="mono" style="width:100%" href="${esc(pub.actionUrl)}" target="_blank" rel="noopener">${esc(pub.actionUrl)}</a>` : '')
-    + (pub.status === 'on' && pub.fixed ? `<div class="muted mono" style="width:100%">${esc(pub.url)}</div>` : '')
+    + (pub.status === 'on' && pub.url ? `<div class="muted mono" style="width:100%">${esc(pub.url)}</div>` : '')
     + (pub.status === 'on' && !pub.fixed ? '<div class="muted" style="width:100%">단톡방을 다시 켜면 주소가 바뀌어서 초대 문구를 다시 보내야 해요.</div>' : '');
 }
 

@@ -2102,6 +2102,13 @@ main { position: relative; }
 .notif-title { font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notif-sub { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.invite-link-box {
+  display: flex; flex-direction: column; gap: 4px; margin-top: 4px;
+  padding: 8px 10px; border-radius: var(--r-md);
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.invite-link-box code { font-size: 12px; word-break: break-all; color: var(--text); user-select: all; }
+
 @media (prefers-reduced-motion: reduce) {
   #plus-menu, #emoji-pop, .mention-pop, #pins-pop, #menu, .head-menu,
   #modal, #invite-modal, #settings-modal, #palette, #palette-box, #notif-box, #scrim, #sheet-scrim, #modal-box, .invite-box, #settings-box,
