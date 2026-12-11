@@ -203,10 +203,27 @@ select {
 .msg:not(.last) .time { visibility: hidden; }
 .msg:hover .time { visibility: visible; }
 .typing { color: var(--muted); font-size: var(--fs-xs); padding: 0 var(--sp-5) 6px; min-height: 22px; display: flex; align-items: center; gap: 6px; }
-.dots { display: inline-flex; gap: 3px; }
-.dots i { width: 4px; height: 4px; border-radius: var(--r-full); background: var(--muted); animation: blink 1.2s infinite; }
-.dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
-@media (prefers-reduced-motion: reduce) { .dots i, .char .state.thinking { animation: none; } }
+.dots { position: relative; display: inline-block; width: 21px; height: 11px; flex: none; vertical-align: middle; }
+.dots i {
+  position: absolute; left: 0; bottom: 1px; width: 5px; height: 5px;
+  border-radius: var(--r-full); background: var(--accent);
+  animation: loader-hop 1.5s infinite;
+}
+.dots i:nth-child(2) { animation-delay: -.5s; }
+.dots i:nth-child(3) { animation-delay: -1s; }
+@keyframes loader-hop {
+  0% { translate: 0 0; animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  20%, 33.3% { translate: 8px 0; animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  53.3%, 66.7% { translate: 16px 0; animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
+  76.7% { translate: 8px -6px; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  86.7%, 100% { translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dots i { animation: loader-pulse 1.6s ease-in-out infinite; }
+  .dots i:nth-child(2) { translate: 8px 0; animation-delay: 0s; }
+  .dots i:nth-child(3) { translate: 16px 0; animation-delay: 0s; }
+  .char .state.thinking { animation: none; }
+}
 
 .composer { position: relative; padding: var(--sp-1) var(--sp-5) 18px; }
 #form, #thread-form {
@@ -2097,6 +2114,7 @@ main { position: relative; }
   content: ''; width: 7px; height: 7px; border-radius: var(--r-full);
   background: var(--accent); flex: none; animation: typing-pulse 1.3s ease-in-out infinite;
 }
+.typing-pill:has(.dots)::before { display: none; }
 .typing-elapsed { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
 .typing-wait { padding: 1px 6px; border-radius: var(--r-full); background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
 .typing-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; color: var(--muted); }
@@ -2152,9 +2170,51 @@ main { position: relative; }
 }
 .invite-link-box code { font-size: 12px; word-break: break-all; color: var(--text); user-select: all; }
 
+/* xevrion-loader-set 기반 로더 세트 (스피너 · 인치웜 바 · 스켈레톤 쉬머) */
+.loader-spin { animation: loader-spin 700ms linear infinite; }
+@keyframes loader-spin { to { rotate: 360deg; } }
+
+.loader-bar-wrap { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
+.loader-bar {
+  position: relative; height: 6px; width: 100%; border-radius: var(--r-full);
+  background: var(--soft); overflow: hidden;
+}
+.loader-worm {
+  position: absolute; inset: 0; border-radius: var(--r-full);
+  background: var(--accent); animation: loader-worm 1.4s infinite;
+}
+@keyframes loader-worm {
+  0% { clip-path: inset(0 100% 0 0 round 999px); animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
+  45% { clip-path: inset(0 30% 0 0 round 999px); animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  100% { clip-path: inset(0 0 0 100% round 999px); }
+}
+
+.loader-bone { position: relative; overflow: hidden; background: var(--soft); border-radius: var(--r-sm); }
+.loader-bone::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--text) 8%, transparent), transparent);
+  translate: -100% 0; animation: loader-shimmer 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes loader-shimmer { 70%, 100% { translate: 100% 0; } }
+@keyframes loader-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+
+.skel-list { display: flex; flex-direction: column; gap: 6px; }
+.skel-card {
+  padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--line);
+  background: var(--bg); display: flex; flex-direction: column; gap: 7px;
+}
+.skel-line { display: block; height: 11px; width: 100%; }
+.skel-line.w-sm { width: 32%; height: 10px; }
+.skel-line.w-md { width: 68%; }
+.skel-line.w-lg { width: 90%; }
+
 @media (prefers-reduced-motion: reduce) {
   #plus-menu, #emoji-pop, .mention-pop, #pins-pop, #menu, .head-menu,
   #modal, #invite-modal, #settings-modal, #palette, #palette-box, #notif-box, #scrim, #sheet-scrim, #modal-box, .invite-box, #settings-box,
   #toast, #scroll-bottom, body.thread-open .thread-side, body.notes-open .notes-side, .typing-pill::before { animation: none; }
+  .loader-spin { animation: loader-pulse 1.6s ease-in-out infinite; }
+  .loader-worm { animation: loader-pulse 1.6s ease-in-out infinite; clip-path: none; }
+  .loader-bone::after { display: none; }
+  .loader-bone { animation: loader-pulse 1.6s ease-in-out infinite; }
   .msg, .dcard, .widget, #form, #thread-form { transition: none; }
 }

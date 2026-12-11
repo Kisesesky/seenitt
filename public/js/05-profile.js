@@ -90,7 +90,7 @@ function limitMini(id) {
 // 프로필용: 5시간·주간 사용 % 막대
 function limitFull(id) {
   const l = limitsData && limitsData[id];
-  if (!l) return '<div class="muted">사용 한도를 불러오는 중…</div>';
+  if (!l) return '<div class="loader-bar-wrap" role="status" aria-label="사용 한도를 불러오는 중"><div class="loader-bar"><span class="loader-worm"></span></div><div class="muted" style="font-size:12px">사용 한도를 불러오는 중…</div></div>';
   if (l.today) return `<div class="lim"><div class="lim-top"><span>오늘 요청</span><b>${l.today.requests}회 · ${l.today.tokens.toLocaleString()} 토큰</b></div><small>${esc(l.note || '')}</small></div>`
     + (l.hit ? `<div style="color:var(--error);font-size:12.5px">한도에 걸렸어요</div>` : '');
   const parts = [limBar('5시간 사용량', l.five), limBar('주간 사용량', l.week)].filter(Boolean).join('');

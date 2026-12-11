@@ -168,7 +168,10 @@
     document.body.classList.remove('rooms-open', 'friends-open', 'notes-open', 'thread-open');
     if ($('scrim')) $('scrim').hidden = true;
     ov.hidden = false;
-    list.innerHTML = '<div class="notif-empty muted">알림을 불러오는 중…</div>';
+    list.innerHTML = '<div class="skel-list" role="status" aria-label="알림을 불러오는 중">' +
+      Array.from({ length: 3 }, () =>
+        '<div class="skel-card"><span class="loader-bone skel-line w-sm"></span><span class="loader-bone skel-line w-lg"></span><span class="loader-bone skel-line w-md"></span></div>'
+      ).join('') + '</div>';
     try {
       const items = await fetchNotifItems();
       const readAt = getReadAt();
