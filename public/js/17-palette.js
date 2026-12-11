@@ -80,9 +80,18 @@ function buildPaletteItems(q) {
   return out.slice(0, 35);
 }
 
+function hlMatch(text, needle) {
+  const s = String(text || '');
+  if (!needle) return esc(s);
+  const idx = s.toLowerCase().indexOf(needle);
+  if (idx < 0) return esc(s);
+  return esc(s.slice(0, idx)) + '<mark class="pal-hl">' + esc(s.slice(idx, idx + needle.length)) + '</mark>' + esc(s.slice(idx + needle.length));
+}
+
 function renderPalette() {
   const list = $('palette-list');
   const q = $('palette-input').value;
+  const needle = q.trim().toLowerCase();
   paletteItems = buildPaletteItems(q);
   if (paletteIdx >= paletteItems.length) paletteIdx = Math.max(0, paletteItems.length - 1);
   if (!paletteItems.length) {
@@ -94,8 +103,8 @@ function renderPalette() {
     const head = it.group !== lastGroup ? `<div class="pal-group">${esc(it.group)}</div>` : '';
     lastGroup = it.group;
     return `${head}<button type="button" class="pal-item${i === paletteIdx ? ' on' : ''}" data-pidx="${i}">
-      <span class="pal-label">${esc(it.label)}</span>
-      <span class="pal-sub">${esc(it.sub)}</span>
+      <span class="pal-label">${hlMatch(it.label, needle)}</span>
+      <span class="pal-sub">${hlMatch(it.sub, needle)}</span>
     </button>`;
   }).join('');
   const active = list.querySelector('.pal-item.on');
