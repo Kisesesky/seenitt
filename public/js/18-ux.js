@@ -165,6 +165,8 @@
     const ov = $('notif-modal');
     const list = $('notif-list');
     if (!ov || !list) return;
+    document.body.classList.remove('rooms-open', 'friends-open', 'notes-open', 'thread-open');
+    if ($('scrim')) $('scrim').hidden = true;
     ov.hidden = false;
     list.innerHTML = '<div class="notif-empty muted">알림을 불러오는 중…</div>';
     try {
@@ -195,7 +197,7 @@
       openNotifCenter();
       return;
     }
-    if (e.target.id === 'notif-close' || e.target.id === 'notif-modal') {
+    if (e.target.closest('#notif-close') || e.target.id === 'notif-modal') {
       closeNotifCenter();
       return;
     }

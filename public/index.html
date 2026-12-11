@@ -75,7 +75,7 @@
         <div class="docs-tools">
           <button type="button" class="friends-toggle" data-open-palette title="빠른 이동 (⌘K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
           <button type="button" class="ghost small round" id="docs-select-btn">선택</button>
-          <button type="button" class="primary small round" id="docs-new">새 문서</button>
+          <button type="button" class="primary small round" id="docs-new"><svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>새 문서</button>
         </div>
       </div>
       <div class="app-scroll" id="docs-scroll">
@@ -139,9 +139,9 @@
       <button type="button" class="friends-toggle" data-open-palette title="빠른 이동 (⌘K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
       <button type="button" class="friends-toggle" id="head-more" title="방 메뉴" aria-label="방 메뉴" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg><span class="badge dot" id="head-more-dot" hidden></span></button>
       <div class="head-menu" id="head-menu" role="menu" hidden>
-        <button type="button" role="menuitem" data-hm="pins-btn">고정된 메시지 <b id="hm-pins"></b></button>
-        <button type="button" role="menuitem" data-hm="notes-toggle">방 노트 <b id="hm-work"></b></button>
-        <button type="button" role="menuitem" data-hm="settings-btn">설정</button>
+        <button type="button" role="menuitem" data-hm="pins-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5z"/><path d="M12 12v8.5"/></svg><span>고정된 메시지</span><b id="hm-pins"></b></button>
+        <button type="button" role="menuitem" data-hm="notes-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/></svg><span>방 노트</span><b id="hm-work"></b></button>
+        <button type="button" role="menuitem" data-hm="settings-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>설정</span></button>
       </div>
       <button type="button" class="friends-toggle head-hide" id="pins-btn" title="고정된 메시지" aria-label="고정된 메시지">
         <span class="badge" id="pins-count"></span>
@@ -199,8 +199,8 @@
   <aside class="friends-side" id="friends-side">
     <div class="side-head">
       <h3>친구<span id="friend-count"></span></h3>
-      <button type="button" class="ghost small" id="invite-toggle">친구 초대</button>
-      <button type="button" class="ghost small mobile-only" id="friends-close">닫기</button>
+      <button type="button" class="ghost small" id="invite-toggle"><svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>친구 초대</button>
+      <button type="button" class="icon-close mobile-only" id="friends-close" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <button type="button" class="group-head" data-group="native"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5l3 3 3-3"/></svg>내 맥의 AI — <span id="native-count"></span></button>
     <div id="native-list"></div>
@@ -211,7 +211,7 @@
   <aside class="thread-side" id="thread-side">
     <div class="side-head">
       <h3 id="thread-title">댓글</h3>
-      <button type="button" class="ghost small" id="thread-close" title="닫기">닫기</button>
+      <button type="button" class="icon-close" id="thread-close" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div id="thread-origin"></div>
     <div id="thread-log"></div>
@@ -233,7 +233,7 @@
   <aside class="notes-side" id="notes-side">
     <div class="side-head">
       <h3>방 노트</h3>
-      <button type="button" class="ghost small" id="notes-close">닫기</button>
+      <button type="button" class="icon-close" id="notes-close" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="tabs" id="notes-tabs">
       <button type="button" data-tab="memories">기억 <span id="cnt-memories"></span></button>
@@ -296,7 +296,7 @@
 
   <div id="invite-modal" hidden>
     <div class="invite-box" id="invite-box" role="dialog" aria-modal="true">
-      <div class="invite-head"><h4>친구 초대</h4><button type="button" class="ghost small" id="invite-close">닫기</button></div>
+      <div class="invite-head"><h4>친구 초대</h4><button type="button" class="icon-close" id="invite-close" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="row" id="public-row"></div>
       <div class="step-label">1. 어떤 AI를 초대할까요?</div>
       <div class="app-grid" id="app-grid"></div>
@@ -320,7 +320,7 @@
         <button type="button" data-cat="account" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 4-5.8 7.5-5.8s6.5 2 7.5 5.8"/></svg><span>계정</span></button><button type="button" data-cat="room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg><span>대화방</span></button><button type="button" data-cat="view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 18L10 6l5 12M7 14h6"/><path d="M16 18l2.5-6 2.5 6M17 16.2h3"/></svg><span>화면</span></button><button type="button" data-cat="phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2" stroke-linecap="round"/></svg><span>휴대폰·알림</span></button><button type="button" data-cat="usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 19h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/></svg><span>AI 사용량</span></button><button type="button" data-cat="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 16.9h.01" stroke-width="2.4"/></svg><span>도움말</span></button>
       </nav>
       <div class="set-pane">
-        <button type="button" class="ghost small set-close" id="settings-close">닫기</button>
+        <button type="button" class="icon-close set-close" id="settings-close" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <div class="set-cat" data-cat="account">
         <div class="set-pane-head"><div><h4>계정</h4><p class="muted">내 이름과 얼굴</p></div></div>
       <section class="set-sec">
@@ -429,7 +429,7 @@
   <div id="menu" hidden></div>
   <div id="modal" hidden><div id="modal-box" role="dialog" aria-modal="true"></div></div>
   <div id="ptr-pill" aria-live="polite" hidden></div>
-  <div id="notif-modal" hidden><div id="notif-box" role="dialog" aria-modal="true" aria-label="알림 센터"><div class="notif-head"><h4>알림 센터</h4><div class="notif-acts"><button type="button" class="ghost small" id="notif-read-all">모두 읽음</button><button type="button" class="ghost small" id="notif-close">닫기</button></div></div><div class="notif-list" id="notif-list"></div></div></div>
+  <div id="notif-modal" hidden><div id="notif-box" role="dialog" aria-modal="true" aria-label="알림 센터"><div class="notif-head"><h4>알림 센터</h4><div class="notif-acts"><button type="button" class="ghost small" id="notif-read-all">모두 읽음</button><button type="button" class="icon-close" id="notif-close" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><div class="notif-list" id="notif-list"></div></div></div>
   <div id="palette" hidden><div id="palette-box" role="dialog" aria-modal="true" aria-label="빠른 이동"><div class="pal-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="palette-input" placeholder="방, 문서(D번호), 탭, 파일 빠른 이동…" autocomplete="off" spellcheck="false"><kbd class="pal-esc">ESC</kbd></div><div class="pal-list" id="palette-list"></div></div></div>
   <div id="toast" hidden></div>
 <script src="/js/01-core.js"></script>
