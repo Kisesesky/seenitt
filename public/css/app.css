@@ -524,7 +524,7 @@ body.menu-open #sheet-scrim { display: block; position: fixed; inset: 0; backgro
 #settings-modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.35); display: grid; place-items: center; padding: var(--sp-4); }
 #settings-modal[hidden] { display: none; }
 #settings-box.settings-box {
-  width: min(880px, 100%); max-width: none; height: min(640px, calc(100dvh - 40px)); padding: 0; gap: 0;
+  position: relative; width: min(880px, 100%); max-width: none; height: min(640px, calc(100dvh - 40px)); padding: 0; gap: 0;
   display: grid; grid-template-columns: 210px 1fr; overflow: hidden;
 }
 #settings-box[data-scope="app"] .set-nav-sep,
@@ -547,9 +547,10 @@ body.menu-open #sheet-scrim { display: block; position: fixed; inset: 0; backgro
 .set-nav button.on { background: var(--bg); color: var(--text); }
 .set-nav button[hidden] { display: none; }
 .set-pane { position: relative; overflow-y: auto; padding: var(--sp-5) 28px 28px; display: block; }
-.set-close { position: sticky; top: 0; float: right; z-index: 2; margin: -6px -8px 0 0; }
+.set-close { position: absolute; top: 18px; right: 20px; z-index: 5; margin: 0; }
 .set-cat { display: grid; gap: var(--sp-3); }
 .set-cat[hidden] { display: none; }
+.set-pane-head { padding-right: 44px; }
 .set-pane-head h4 { margin: 0; font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.02em; }
 .set-pane-head p { margin: 2px 0 6px; font-size: var(--fs-sm); }
 .set-sec { display: grid; gap: 10px; padding: var(--sp-4) 18px; border: 0; border-radius: var(--r-md); background: var(--panel); }
@@ -1180,13 +1181,14 @@ body.view-threads .typing, body.view-mentions .typing { display: none; }
   .mode-cards { grid-template-columns: 1fr; }
   #settings-box.settings-box { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: calc(100dvh - 20px); }
   #settings-box.settings-box[data-scope="room"] { grid-template-rows: 1fr; width: 100%; max-height: none; }
-  .set-nav { flex-direction: row; align-items: center; padding: 10px; overflow-x: auto; gap: var(--sp-1); }
+  .set-nav { flex-direction: row; align-items: center; padding: 10px 54px 10px 10px; overflow-x: auto; gap: var(--sp-1); }
   .set-nav-title { display: none; }
   .set-nav-sep { width: 1px; height: 18px; margin: 0 4px; }
   .set-nav button { flex: none; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
   .set-nav button svg { display: none; }
   .set-pane { padding: 18px var(--sp-4) var(--sp-5); }
-  .set-close { top: 14px; right: 14px; }
+  .set-close { top: calc(10px + env(safe-area-inset-top)); right: 10px; }
+  #settings-box[data-scope="room"] .set-close { top: calc(14px + env(safe-area-inset-top)); right: 12px; }
   .notes-side .tabs button { padding: var(--sp-2) 10px; }
   .note-form input, .note-form select, .summary-row select { font-size: var(--fs-md); }
   #toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
